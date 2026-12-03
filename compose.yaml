@@ -1,0 +1,18 @@
+services:
+  openfga:
+    image: openfga/openfga:${OPENFGA_VERSION:-v1.20.0}
+    command: run
+    environment:
+      OPENFGA_PLAYGROUND_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${OPENFGA_PORT:-8080}:8080"
+
+  demo:
+    profiles: [demo]
+    build: .
+    depends_on: [openfga]
+    environment:
+      FGA_API_URL: http://openfga:8080
+      DEMO_ORIGIN: "${DEMO_ORIGIN:-http://127.0.0.1:3000}"
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-3000}:3000"

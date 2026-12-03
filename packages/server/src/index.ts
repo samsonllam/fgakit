@@ -1,0 +1,175 @@
+import {
+  isRefPart, objectKey, parseObject, subjectKey, subjectType,
+  type AccessResult, type DirectGrant, type ObjectRef, type ShareConfig, type Subject, type SubjectRef,
+} from "@fgakit/core";
+
+export type { ObjectRef, SubjectRef } from "@fgakit/core";
+
+export type AuthzAdapter = {
+  check(subject: SubjectRef, relation: string, object: ObjectRef): Promise<boolean>;
+  grant(subject: SubjectRef, relation: string, object: ObjectRef): Promise<void>;
+  /** Remove a direct tuple only. With preserveOwner, protect the last direct owner atomically. */
+  revoke(
+    subject: SubjectRef, relation: string, object: ObjectRef, options: { preserveOwner: boolean },
+  ): Promise<"revoked" | "last-owner">;
+  listDirectGrants?(object: ObjectRef): Promise<DirectGrant[]>;
+  listSubjects?(object: ObjectRef, relation: string, types: readonly string[]):
+    Promise<{ subjects: SubjectRef[]; incomplete: boolean }>;
+};
+
+type Scope = { actor: SubjectRef; object: ObjectRef };
+export type Directory = {
+  resolve(subjects: readonly SubjectRef[], scope: Scope): Promise<Subject[]>;
+  search(query: string, types: readonly string[], scope: Scope): Promise<Subject[]>;
+};
+
+type Parent = ObjectRef & { name?: string };
+export type ShareHandlerOptions = {
+  config: ShareConfig;
+  getActor(request: Request): Promise<SubjectRef | null>;
+  adapter: AuthzAdapter;
+  directory?: Directory;
+  /** Models and tenancy are host-defined. Return only ancestors that convey this exact role. */
+  inheritedFrom?(object: ObjectRef, relation: string): Promise<Parent[]>;
+  allowGrantTarget?(target: SubjectRef, scope: Scope): Promise<boolean>;
+  basePath?: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseSubject(value: unknown): SubjectRef | null {
+  if (!isRecord(value)) return null;
+  const { type, id, relation } = value;
+  if (!isRefPart(type) || !isRefPart(id)) return null;
+  if (relation === undefined) return { type, id };
+  return isRefPart(relation) ? { type, id, relation } : null;
+}
+
+function send(status: number, body?: object) {
+  const headers = { "cache-control": "no-store" };
+  return body ? Response.json(body, { status, headers }) : new Response(null, { status, headers });
+}
+
+async function listAccess(options: ShareHandlerOptions, scope: Scope, types: readonly string[], roles: readonly string[]) {
+  const { adapter, directory, inheritedFrom } = options;
+  if (!adapter.listDirectGrants || !adapter.listSubjects) return send(501);
+  const grantsByObject = new Map<string, Promise<DirectGrant[]>>();
+  function readDirect(object: ObjectRef) {
+    const key = objectKey(object);
+    const existing = grantsByObject.get(key);
+    if (existing) return existing;
+    const grants = adapter.listDirectGrants!(object);
+    grantsByObject.set(key, grants);
+    return grants;
+  }
+  const direct = (await readDirect(scope.object))
+    .filter(({ subject, relation }) => roles.includes(relation) && types.includes(subjectType(subject)));
+  const rows = new Map<string, DirectGrant & { source: "direct" | "inherited"; via?: Parent }>();
+  const keyFor = ({ subject, relation }: DirectGrant) => `${subjectKey(subject)}:${relation}`;
+  for (const grant of direct) rows.set(`direct:${keyFor(grant)}`, { ...grant, source: "direct" });
+
+  // OpenFGA does not expose provenance for an effective result. Only attach a named path
+  // when the host declares that inheritance edge and we observe its matching direct tuple.
+  const perRole = await Promise.all(roles.map(async (relation) => {
+    const [effective, parents] = await Promise.all([
+      adapter.listSubjects!(scope.object, relation, types),
+      inheritedFrom?.(scope.object, relation) ?? [],
+    ]);
+    const candidates = new Map<string, Parent[]>();
+    for (const via of new Map(parents.map((parent) => [objectKey(parent), parent])).values()) {
+      if (objectKey(via) === objectKey(scope.object)) continue;
+      for (const grant of await readDirect(via)) {
+        if (grant.relation !== relation) continue;
+        const key = subjectKey(grant.subject);
+        const paths = candidates.get(key) ?? [];
+        paths.push(via);
+        candidates.set(key, paths);
+      }
+    }
+    for (const subject of effective.subjects) {
+      if (!types.includes(subjectType(subject))) continue;
+      const grant = { subject, relation };
+      const key = keyFor(grant);
+      const paths = candidates.get(subjectKey(subject));
+      if (paths?.length) {
+        for (const via of paths) rows.set(`inherited:${key}:${objectKey(via)}`, { ...grant, source: "inherited", via });
+      } else if (!rows.has(`direct:${key}`)) {
+        rows.set(`inherited:${key}`, { ...grant, source: "inherited" });
+      }
+    }
+    return effective.incomplete;
+  }));
+  const ordered = [...rows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, row]) => row);
+  const unique = [...new Map(ordered.map(({ subject }) => [subjectKey(subject), subject])).values()];
+  const resolved = new Map((await directory?.resolve(unique, scope) ?? []).map((subject) => [subjectKey(subject), subject]));
+  const result: AccessResult = {
+    incomplete: perRole.some(Boolean),
+    grants: ordered.map(({ subject, source, relation, via }) => {
+      const label = resolved.get(subjectKey(subject)) ?? { ...subject, name: subjectKey(subject) };
+      return source === "direct" ? { subject: label, source, relation } : { subject: label, source, relation, via };
+    }),
+  };
+  return send(200, result);
+}
+
+export function createShareHandler(options: ShareHandlerOptions) {
+  const { adapter, config, getActor, directory, allowGrantTarget } = options;
+  const basePath = (options.basePath ?? "").replace(/\/$/, "");
+  return async function handle(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith(`${basePath}/`)) return send(404);
+    const action = url.pathname.slice(basePath.length);
+    const read = request.method === "GET" && ["/access", "/search", "/can"].includes(action);
+    const write = request.method === "POST" && ["/grant", "/revoke"].includes(action);
+    if (!read && !write) return send(404);
+
+    const actor = await getActor(request);
+    if (!actor) return send(401);
+
+    const input: unknown = write ? await request.json().catch(() => null) : null;
+    const body = isRecord(input) ? input : null;
+    const object = parseObject(write ? body?.object : url.searchParams.get("object"));
+    if (!object || !Object.hasOwn(config, object.type)) return send(400);
+    const policy = config[object.type];
+    const roles = policy.roles.map(({ relation }) => relation);
+    const scope = { actor, object };
+
+    if (action === "/can") {
+      const relation = url.searchParams.get("relation");
+      if (!relation || ![...roles, policy.manageRelation, ...(policy.checkRelations ?? [])].includes(relation)) return send(400);
+      return send(200, { allowed: await adapter.check(actor, relation, object) });
+    }
+    if (!(await adapter.check(actor, policy.manageRelation, object))) return send(403);
+    if (action === "/access") return listAccess(options, scope, policy.subjectTypes, roles);
+    if (action === "/search") {
+      if (!directory) return send(501);
+      const query = url.searchParams.get("q")?.trim() ?? "";
+      if (query.length > 100) return send(400);
+      const subjects = await directory.search(query, policy.subjectTypes, scope);
+      return send(200, { subjects: subjects.filter((subject) => policy.subjectTypes.includes(subjectType(subject))).slice(0, 25) });
+    }
+
+    const subject = parseSubject(body?.subject);
+    const relation = body?.relation;
+    if (!subject || typeof relation !== "string" || !policy.subjectTypes.includes(subjectType(subject))) return send(400);
+    const roleIndex = roles.indexOf(relation);
+    if (roleIndex < 0) return send(400);
+    if (action === "/revoke") {
+      const result = await adapter.revoke(subject, relation, object, { preserveOwner: relation === "owner" });
+      return result === "last-owner" ? send(409, { error: "last_owner" }) : send(204);
+    }
+
+    if (allowGrantTarget && !(await allowGrantTarget(subject, scope))) return send(403);
+    if (policy.roleCeiling !== false) {
+      const checks = await Promise.all(roles.slice(roleIndex).map((role) =>
+        role === policy.manageRelation || adapter.check(actor, role, object),
+      ));
+      if (!checks.some(Boolean)) return send(403);
+    }
+
+    await adapter.grant(subject, relation, object);
+    return send(204);
+  };
+}

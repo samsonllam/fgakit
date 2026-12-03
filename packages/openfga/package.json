@@ -1,0 +1,32 @@
+{
+  "name": "@fgakit/openfga",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "OpenFGA adapter for fgakit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/samsonllam/fgakit.git",
+    "directory": "packages/openfga"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@fgakit/core": "0.1.0",
+    "@openfga/sdk": "0.9.8"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "fgakit",
+  "homepage": "https://github.com/samsonllam/fgakit",
+  "items": [
+    {
+      "name": "access-list",
+      "title": "Explain direct and inherited access",
+      "type": "registry:component",
+      "dependencies": [
+        "@fgakit/core"
+      ],
+      "files": [
+        {
+          "path": "registry/access-list.tsx",
+          "type": "registry:file",
+          "target": "@components/fgakit/access-list.tsx"
+        },
+        {
+          "path": "registry/fgakit.css",
+          "type": "registry:file",
+          "target": "@components/fgakit/fgakit.css"
+        }
+      ]
+    },
+    {
+      "name": "share-dialog",
+      "title": "Search, grant and revoke resource access",
+      "type": "registry:component",
+      "dependencies": [
+        "@fgakit/core",
+        "@fgakit/react"
+      ],
+      "files": [
+        {
+          "path": "registry/share-dialog.tsx",
+          "type": "registry:file",
+          "target": "@components/fgakit/share-dialog.tsx"
+        },
+        {
+          "path": "registry/access-list.tsx",
+          "type": "registry:file",
+          "target": "@components/fgakit/access-list.tsx"
+        },
+        {
+          "path": "registry/role-select.tsx",
+          "type": "registry:file",
+          "target": "@components/fgakit/role-select.tsx"
+        },
+        {
+          "path": "registry/subject-search.tsx",
+          "type": "registry:file",
+          "target": "@components/fgakit/subject-search.tsx"
+        },
+        {
+          "path": "registry/fgakit.css",
+          "type": "registry:file",
+          "target": "@components/fgakit/fgakit.css"
+        }
+      ]
+    }
+  ]
+}
