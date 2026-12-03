@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Start and wait for OpenFGA
+        run: |
+          docker compose up -d
+          for ((try=0; try<30; try++)); do
+            if curl --fail --silent http://127.0.0.1:8080/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker compose logs openfga
+          exit 1
+      - run: npm run check
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-failures
+          path: test-results/
+          if-no-files-found: ignore
+      - run: docker compose down
+        if: always()
+
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+        react: ['18.3.1', '19.3.1']
+        openfga: ['v1.19.0', 'v1.20.0']
+    env:
+      OPENFGA_VERSION: ${{ matrix.openfga }}
+      FGAKIT_EXAMPLE_REACT: ${{ matrix.react }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Start and wait for OpenFGA
+        run: |
+          docker compose up -d
+          for ((try=0; try<30; try++)); do
+            if curl --fail --silent http://127.0.0.1:8080/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker compose logs openfga
+          exit 1
+      - run: npm test
+      - run: npm run build:registry && npm run verify:example
+      - run: docker compose down
+        if: always()

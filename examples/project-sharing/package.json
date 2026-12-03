@@ -1,0 +1,15 @@
+{
+  "name": "fgakit-project-sharing-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node app.mjs", "test": "node smoke.mjs" },
+  "dependencies": {
+    "@fgakit/core": "0.1.0",
+    "@fgakit/server": "0.1.0",
+    "@fgakit/openfga": "0.1.0",
+    "@fgakit/react": "0.1.0",
+    "@openfga/sdk": "0.9.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "fgakit",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "npm run build:packages && npm run build:registry && next build",
+    "start": "next start --hostname 127.0.0.1",
+    "test": "npm run build:packages && node --test test/*.test.ts",
+    "typecheck": "npm run build:packages && tsc --noEmit",
+    "build:packages": "tsc -b packages/core packages/server packages/openfga packages/react",
+    "build:registry": "shadcn build",
+    "predev": "npm run build:packages && npm run build:registry",
+    "test:unit": "npm run build:packages && node --test test/share-handler.test.ts test/share-client.test.ts",
+    "test:integration": "npm run build:packages && node --test test/demo.test.ts",
+    "test:e2e": "playwright test",
+    "verify:packages": "node scripts/verify-packages.mjs",
+    "verify:example": "node scripts/verify-packages.mjs --example",
+    "check": "npm test && npm run build && npm run test:e2e && npm run verify:example",
+    "verify:public": "node scripts/verify-public.mjs"
+  },
+  "dependencies": {
+    "@openfga/sdk": "0.9.8",
+    "better-auth": "1.7.29",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "shadcn": "4.24.0",
+    "typescript": "5.9.3"
+  },
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*"
+  ]
+}
