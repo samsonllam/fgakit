@@ -67,6 +67,9 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
   await dialog.getByRole("combobox", { name: "Role for new access" }).selectOption("viewer");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByText("Shared with Bob.")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Change Bob’s Viewer role" })).toHaveValue("viewer");
+  // Mini Drive's OpenFGA and adapter agree on the ListUsers limits, so its access lists are complete.
+  await expect(dialog.getByText("Results may be incomplete.")).toHaveCount(0);
   await frame(page, "03-shared", "Bob gets Viewer access to the folder");
 
   await dialog.getByRole("combobox", { name: "Change Bob’s Viewer role" }).selectOption("editor");
@@ -78,6 +81,7 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
   const bobRow = page.getByRole("region", { name: "Who can access Launch brief" }).getByRole("listitem")
     .filter({ hasText: "Bob" }).filter({ hasText: "Via folder: Marketing" });
   await expect(bobRow).toContainText("Editor");
+  await expect(page.getByText("Results may be incomplete.")).toHaveCount(0);
   await page.getByRole("button", { name: "Why? Bob’s editor access" }).click();
   await expect(page.getByRole("list", { name: "Access path 1" }).getByRole("listitem")).toHaveText([
     "editor granted on Marketing", "editor on Launch brief via parent",

@@ -63,7 +63,8 @@ test("Alice shares the folder and Bob can read its locked document", async (t) =
   assert.equal(brief.status, 200);
   assert.equal((await brief.json()).content, "Lead with the customer story.");
   const access = await grants(document, alice);
-  assert.equal(access.incomplete, true);
+  // compose.yaml and src/openfga.ts agree on the ListUsers limits, so the demo's lists are complete.
+  assert.equal(access.incomplete, false);
   assert.ok(access.grants.some((row) =>
     row.subject.name === "Bob" && row.relation === "viewer" && row.source === "inherited" && row.via?.name === "Marketing"));
 });
