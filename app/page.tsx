@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { objectKey, type ObjectRef, type Role } from "@fgakit/core";
+import { useId, useState } from "react";
+import { objectKey, subjectKey, type AccessGrant, type ObjectRef, type Role } from "@fgakit/core";
 import { Can, createShareClient, ShareProvider, useAccess } from "@fgakit/react";
 import { AccessList } from "../registry/access-list";
 import { ShareDialog } from "../registry/share-dialog";
+import { WhyAccess } from "../registry/why-access";
 
-type Person = "alice" | "bob";
+type Person = "alice" | "bob" | "agent";
 type View = { person: Person; content: string | null };
 const client = createShareClient({ basePath: "/api/demo" });
 const studio = { type: "workspace", id: "studio", name: "Studio" };
@@ -26,11 +27,23 @@ async function readDocument() {
 
 function DocumentAccess({ onManageSource }: { onManageSource: (object: ObjectRef) => void }) {
   const access = useAccess(brief);
+  const panelId = useId();
+  const [selected, setSelected] = useState<AccessGrant>();
+
+  function toggle(grant: AccessGrant) {
+    setSelected((current) => current?.relation === grant.relation &&
+      subjectKey(current.subject) === subjectKey(grant.subject) ? undefined : grant);
+  }
+
   return <section className="access" aria-labelledby="document-access">
     <h3 id="document-access">Who can access Launch brief</h3>
     {access.loading ? <p role="status">Loading access…</p> : null}
     {access.error ? <p role="alert">{access.error.message}</p> : null}
-    {access.data ? <AccessList result={access.data} onManageSource={onManageSource} /> : null}
+    {access.data ? <AccessList result={access.data} onManageSource={onManageSource}
+      explanation={{ onSelect: toggle, selected, panelId }} /> : null}
+    <div id={panelId}>
+      {selected && <WhyAccess object={brief} subject={selected.subject} relation={selected.relation} />}
+    </div>
   </section>;
 }
 
@@ -133,10 +146,11 @@ export default function MiniDrive() {
         <span className="eyebrow">VIEW AS</span>
         <button disabled={pending} aria-pressed={view?.person === "alice"} onClick={() => void switchTo("alice")}>Alice</button>
         <button disabled={pending} aria-pressed={view?.person === "bob"} onClick={() => void switchTo("bob")}>Bob</button>
+        <button disabled={pending} aria-pressed={view?.person === "agent"} onClick={() => void switchTo("agent")}>Brief Assistant</button>
         <button className="reset-demo" disabled={pending} onClick={() => void resetDemo()}>Reset demo</button>
       </nav>
       {view ? <ShareProvider client={client}><DriveView view={view} onDocumentChanged={refreshDocument} /></ShareProvider>
-        : <p className="folder">Choose Alice or Bob to see what they can open.</p>}
+        : <p className="folder">Choose Alice, Bob or Brief Assistant to see what they can open.</p>}
       <div className="status" role="status">{pending ? "Updating Mini Drive…" : message}</div>
     </section>
   </main>;

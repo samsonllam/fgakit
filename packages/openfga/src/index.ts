@@ -3,6 +3,7 @@ import {
   type OpenFgaClient,
 } from "@openfga/sdk";
 import { objectKey, parseSubjectKey, subjectKey, type ObjectRef, type SubjectRef } from "@fgakit/core";
+import { createExplain } from "./explain.js";
 
 export type OwnerLock = <T>(object: ObjectRef, work: () => Promise<T>) => Promise<T>;
 
@@ -29,11 +30,15 @@ type Options = {
   ownerLock?: OwnerLock;
   /** Set only to match the server. Omit when that server can silently cut off at a deadline. */
   listUsers?: { deadlineDisabled: true; maxResults: number };
+  /** Required to trace and check against the same immutable model. */
+  explanations?: { authorizationModelId: string };
 };
 
 const consistency = ConsistencyPreference.HigherConsistency;
 
 export function createOpenFgaAdapter(client: OpenFgaClient, options: Options = {}) {
+  const modelId = options.explanations?.authorizationModelId;
+  const modelOptions = modelId ? { authorizationModelId: modelId } : {};
   function tuple(subject: SubjectRef, relation: string, object: ObjectRef) {
     return { user: subjectKey(subject), relation, object: objectKey(object) };
   }
@@ -48,19 +53,20 @@ export function createOpenFgaAdapter(client: OpenFgaClient, options: Options = {
   }
 
   async function remove(subject: SubjectRef, relation: string, object: ObjectRef) {
-    await client.deleteTuples([tuple(subject, relation, object)], {
+    await client.deleteTuples([tuple(subject, relation, object)], { ...modelOptions,
       conflict: { onMissingDeletes: ClientWriteRequestOnMissingDeletes.Ignore },
     });
     return "revoked" as const;
   }
 
   return {
+    ...(modelId ? { explain: createExplain(client, modelId) } : {}),
     async check(subject: SubjectRef, relation: string, object: ObjectRef) {
-      const result = await client.check(tuple(subject, relation, object), { consistency });
+      const result = await client.check(tuple(subject, relation, object), { consistency, ...modelOptions });
       return result.allowed === true;
     },
     async grant(subject: SubjectRef, relation: string, object: ObjectRef) {
-      await client.writeTuples([tuple(subject, relation, object)], {
+      await client.writeTuples([tuple(subject, relation, object)], { ...modelOptions,
         conflict: { onDuplicateWrites: ClientWriteRequestOnDuplicateWrites.Ignore },
       });
     },
@@ -95,7 +101,7 @@ export function createOpenFgaAdapter(client: OpenFgaClient, options: Options = {
         return client.listUsers({
           object, relation,
           user_filters: [filterRelation ? { type, relation: filterRelation } : { type }],
-        }, { consistency });
+        }, { consistency, ...modelOptions });
       }));
       const users = results.flatMap(({ users }) => users);
       const subjects = [];

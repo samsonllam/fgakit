@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { objectKey, type AccessResult, type GrantInput, type ObjectRef, type Subject } from "@fgakit/core";
+import { objectKey, subjectKey, type AccessExplanation, type AccessResult, type GrantInput, type ObjectRef, type Subject, type SubjectRef } from "@fgakit/core";
 
 export class ShareError extends Error {
   readonly status: number;
@@ -46,6 +46,8 @@ export function createShareClient({
   return {
     can: (object: ObjectRef, relation: string, signal?: AbortSignal) => get<{ allowed: boolean }>("can", object, { relation }, signal),
     access: (object: ObjectRef, signal?: AbortSignal) => get<AccessResult>("access", object, {}, signal),
+    explain: (object: ObjectRef, subject: SubjectRef, relation: string, signal?: AbortSignal) =>
+      get<AccessExplanation>("explain", object, { subject: subjectKey(subject), relation }, signal),
     search: (object: ObjectRef, query: string, signal?: AbortSignal) =>
       get<{ subjects: Subject[] }>("search", object, { q: query }, signal),
     grant: (input: GrantInput) => mutate("grant", input),
@@ -96,6 +98,19 @@ export function useCan({ type, id }: ObjectRef, relation: string, enabled = true
 export function useAccess({ type, id }: ObjectRef, enabled = true) {
   const client = useShareClient();
   const load = useCallback((signal: AbortSignal) => client.access({ type, id }, signal), [client, type, id]);
+  return useRead(load, enabled);
+}
+
+export function useExplanation(
+  { type, id }: ObjectRef,
+  { type: targetType, id: targetId, relation: targetRelation }: SubjectRef,
+  relation: string,
+  enabled = true,
+) {
+  const client = useShareClient();
+  const load = useCallback((signal: AbortSignal) =>
+    client.explain({ type, id }, { type: targetType, id: targetId, relation: targetRelation }, relation, signal),
+  [client, type, id, targetType, targetId, targetRelation, relation]);
   return useRead(load, enabled);
 }
 

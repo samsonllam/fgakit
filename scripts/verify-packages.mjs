@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = process.cwd();
-const packages = ["core", "server", "openfga", "react"];
+const packages = ["core", "server", "openfga", "react", "spicedb"];
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const run = (args, cwd = root) => execFileSync(npm, args, {
   cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
@@ -38,7 +38,9 @@ try {
   run(["install", "--ignore-scripts", "--no-audit", "--no-fund", ...archives, `react@${react}`, ...(example ? ["@openfga/sdk@0.9.8", `react-dom@${react}`] : [])], work);
   if (example) {
     const exampleManifest = source("examples/project-sharing/package.json");
-    for (const packageName of packages) assert.equal(exampleManifest.dependencies[`@fgakit/${packageName}`], version);
+    for (const [name, requested] of Object.entries(exampleManifest.dependencies)) {
+      if (name.startsWith("@fgakit/")) assert.equal(requested, version);
+    }
     for (const name of ["app.mjs", "smoke.mjs"]) copyFileSync(`examples/project-sharing/${name}`, join(work, name));
     execFileSync(process.execPath, ["smoke.mjs"], { cwd: work, stdio: "inherit" });
   }
@@ -48,8 +50,9 @@ try {
     import { createShareHandler } from "@fgakit/server";
     import { createOpenFgaAdapter } from "@fgakit/openfga";
     import { createShareClient } from "@fgakit/react";
+    import { createSpiceDbAdapter } from "@fgakit/spicedb";
     assert.equal(objectKey({type:"doc",id:"brief"}), "doc:brief");
-    for (const fn of [createShareHandler, createOpenFgaAdapter, createShareClient]) assert.equal(typeof fn, "function");
+    for (const fn of [createShareHandler, createOpenFgaAdapter, createShareClient, createSpiceDbAdapter]) assert.equal(typeof fn, "function");
   `], { cwd: work, stdio: "inherit" });
   const registry = source("public/r/registry.json");
   for (const { name } of registry.items) {

@@ -1,9 +1,10 @@
 # Contributing
 
-Use Node.js 22.18+ and npm. From a fresh checkout, run `npm ci`. Docker Compose and Chromium are needed for the full suite. See [the README](README.md) for setup.
+Use Node.js 22.18+ and npm. From a fresh checkout, run `npm ci`. Docker Compose and Playwright browsers are needed for the full suite. See [the README](README.md) for setup.
 
 - Run `npm run test:unit` for handler and browser-client contracts without Docker.
 - Run `npm run test:integration` with OpenFGA up to test real tuples, identities, and inheritance.
+- Run `npm run test:spicedb` with the disposable SpiceDB Compose profile to test that adapter.
 - Run `npm run build && npm run test:e2e` to test the user-facing demo.
 - Run `npm run check` before sending a pull request. Include a regression test for a bug fix.
 

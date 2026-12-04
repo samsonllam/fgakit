@@ -24,7 +24,7 @@ async function openDemo(t: TestContext) {
     }));
   }
 
-  async function signIn(as: "alice" | "bob") {
+  async function signIn(as: "alice" | "bob" | "agent") {
     const response = await request("session", { body: { as } });
     assert.equal(response.status, 204);
     const cookie = response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
@@ -124,4 +124,52 @@ test("OpenFGA preserves one workspace owner across overlapping revocations", asy
   const ownerCookie = results[0].status === 409 ? alice : bob;
   const { grants: rows } = await grants(workspace, ownerCookie);
   assert.equal(rows.filter(({ relation, source }) => relation === "owner" && source === "direct").length, 1);
+});
+
+test("a sharing manager can explain Bob's group access through Studio and Marketing", async (t) => {
+  const { request, signIn, subject } = await openDemo(t);
+  const [alice, bob] = await Promise.all([signIn("alice"), signIn("bob")]);
+  const member = await subject("Bob", alice);
+  const group = await subject("Engineering", alice);
+  const query = new URLSearchParams({ object: document, subject: `user:${member.id}`, relation: "viewer" });
+  const route = `explain?${query}`;
+  const read = (cookie: string) => request(route, { cookie });
+
+  assert.equal((await read(alice).then((response) => response.json())).allowed, false);
+  assert.equal((await request("grant", {
+    cookie: alice, body: { object: workspace, subject: group, relation: "viewer" },
+  })).status, 204);
+  assert.equal((await read(bob)).status, 403);
+
+  const response = await read(alice);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const { allowed, paths, incomplete } = await response.json() as import("@fgakit/core").AccessExplanation;
+  assert.equal(allowed, true);
+  assert.equal(incomplete, false);
+  assert.deepEqual(paths.map((path) => path.map(({ kind, object, relation }) => [kind, object.name, relation])), [
+    [
+      ["direct", "Engineering", "member"],
+      ["direct", "Studio", "viewer"],
+      ["inherited", "Marketing", "viewer"],
+      ["inherited", "Launch brief", "viewer"],
+    ],
+  ]);
+});
+
+test("an AI agent receives and loses document access through the same sharing API", async (t) => {
+  const { request, signIn, subject, grants } = await openDemo(t);
+  const alice = await signIn("alice");
+  const agent = await signIn("agent");
+  const assistant = await subject("Brief Assistant", alice);
+  assert.equal(assistant.type, "agent");
+
+  const access = { object: folder, subject: assistant, relation: "viewer" };
+  assert.equal((await request("document", { cookie: agent })).status, 403);
+  assert.equal((await request("grant", { cookie: alice, body: access })).status, 204);
+  assert.equal((await request("document", { cookie: agent })).status, 200);
+  assert.equal((await request("grant", { cookie: agent, body: { ...access, relation: "owner" } })).status, 403);
+  assert.ok((await grants(document, alice)).grants.some((row) => row.subject.type === "agent" && row.source === "inherited"));
+  assert.equal((await request("revoke", { cookie: alice, body: access })).status, 204);
+  assert.equal((await request("document", { cookie: agent })).status, 403);
 });

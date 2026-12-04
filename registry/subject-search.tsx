@@ -26,18 +26,18 @@ export function SubjectSearch({ object, onSelect, disabled }: {
 
   return <>
     <form className="fgakit-form" onSubmit={find}>
-      <label>Find a person or group <input name="query" autoComplete="off" maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <label>Find a person, group or agent <input name="query" autoComplete="off" maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <button type="submit" disabled={disabled}>Search</button>
     </form>
     {search.loading ? <p role="status">Searching…</p> : null}
     {search.error ? <p role="alert">{search.error.message}</p> : null}
-    {search.data && search.data.subjects.length === 0 ? <p>No matching people or groups.</p> : null}
+    {search.data && search.data.subjects.length === 0 ? <p>No matching people, groups or agents.</p> : null}
     {search.data?.subjects.length ? <label>Share with <select disabled={disabled} value={selectedKey} onChange={(event) => {
       const key = event.target.value;
       setSelectedKey(key);
       onSelect(search.data?.subjects.find((subject) => subjectKey(subject) === key) ?? null);
     }}>
-      <option value="">Choose a person or group</option>
+      <option value="">Choose a sharing recipient</option>
       {search.data.subjects.map((subject) => <option key={subjectKey(subject)} value={subjectKey(subject)}>{subjectLabel(subject)}</option>)}
     </select></label> : null}
   </>;

@@ -32,6 +32,15 @@ jobs:
           done
           docker compose logs openfga
           exit 1
+      - name: Start and wait for SpiceDB
+        run: |
+          docker compose --profile spicedb up -d spicedb
+          for ((try=0; try<30; try++)); do
+            if timeout 1 bash -c '</dev/tcp/127.0.0.1/50051' 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker compose logs spicedb
+          exit 1
       - run: npm run check
       - uses: actions/upload-artifact@v5
         if: failure()
@@ -39,7 +48,7 @@ jobs:
           name: playwright-failures
           path: test-results/
           if-no-files-found: ignore
-      - run: docker compose down
+      - run: docker compose --profile spicedb down
         if: always()
 
   compatibility:
@@ -72,7 +81,7 @@ jobs:
           done
           docker compose logs openfga
           exit 1
-      - run: npm test
+      - run: npm run test:unit && npm run test:integration
       - run: npm run build:registry && npm run verify:example
       - run: docker compose down
         if: always()

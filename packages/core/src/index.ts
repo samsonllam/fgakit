@@ -8,6 +8,16 @@ export type AccessGrant = { subject: Subject; relation: string } & (
   { source: "inherited"; via?: ObjectRef & { name?: string } }
 );
 export type AccessResult = { grants: AccessGrant[]; incomplete: boolean };
+export type AccessStep = {
+  object: ObjectRef & { name?: string };
+  relation: string;
+} & (
+  { kind: "direct" } |
+  { kind: "computed" } |
+  { kind: "inherited"; viaRelation: string }
+);
+/** Paths are ordered from the requested subject to the requested object and relation. */
+export type AccessExplanation = { allowed: boolean; paths: AccessStep[][]; incomplete: boolean };
 export type GrantInput = { object: ObjectRef; subject: SubjectRef; relation: string };
 export type SharePolicy = {
   /** Ordered from least to most privileged. */
@@ -17,6 +27,8 @@ export type SharePolicy = {
   roleCeiling?: boolean;
   /** Relations exposed through GET /can, in addition to this policy's roles and manage relation. */
   checkRelations?: readonly string[];
+  /** Sharing managers may inspect paths for these relations. Empty by default. */
+  explainRelations?: readonly string[];
 };
 export type ShareConfig = Readonly<Record<string, SharePolicy>>;
 

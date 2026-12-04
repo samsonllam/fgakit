@@ -1,6 +1,6 @@
 # Integrate fgakit
 
-The browser only calls your application's share endpoints. The application resolves the actor from its own verified session. It supplies the share handler with an OpenFGA SDK client, a directory, and a policy. fgakit does not issue sessions or change your authorization model.
+The browser only calls your application's share endpoints. The application resolves the actor from its own verified session. It supplies the share handler with an authorization adapter, a directory, and a policy. fgakit does not issue sessions or change your authorization model. The example uses OpenFGA. See the [SpiceDB guide](SPICEDB.md) for the alternative adapter.
 
 ## Mount on the server
 
@@ -47,6 +47,7 @@ Serve the route same-origin. Verify the origin or another CSRF token before hand
 | GET | `/can?object=doc:brief&relation=can_read` | Checks the verified actor and returns `{ allowed }`. Only configured relations may be checked. |
 | GET | `/access?object=doc:brief` | Management-only. Returns `{ grants, incomplete }`. |
 | GET | `/search?object=doc:brief&q=eng` | Management-only. Returns up to 25 configured subjects. |
+| GET | `/explain?object=doc:brief&subject=user:bob&relation=viewer` | Management-only and opt-in. Returns `{ allowed, paths, incomplete }`. |
 | POST | `/grant` | Management-only. Checks the role ceiling by default, then writes a direct tuple. |
 | POST | `/revoke` | Management-only. Deletes only the addressed direct tuple, never an inherited grant. |
 
@@ -58,14 +59,25 @@ Mutation input is `{ "object": "doc:brief", "subject": { "type": "group", "id": 
 - **Inheritance.** Only return model edges that convey the exact role from `inheritedFrom`. fgakit matches effective subjects against direct tuples on those ancestors. If it cannot identify a path, it displays “Inherited · source not listed.” This is not a proof engine for intersections, exclusions, or arbitrary model graphs.
 - **Incomplete results.** By default the adapter marks effective lists as possibly incomplete because OpenFGA can stop at a result/deadline cap. Only set `listUsers: { deadlineDisabled: true, maxResults }` if it matches your server. An exact cap hit or wildcard still marks the result incomplete. Never use this list in place of a live `check`. See [OpenFGA configuration](https://github.com/openfga/openfga.dev/blob/docs-next/docs-site/getting-started/setup-openfga/configuration.mdx).
 - **Last owner.** The adapter guards the last unconditional direct owner tuple with a lock held from the higher-consistency tuple read through deletion. Provide an owner lock shared by every writer that could remove an owner in the same store. The included in-process lock is only for a single process. On multiple replicas, use a shared lock keyed by store and resource, or avoid offering owner revocation. Out-of-band tuple writes and external group membership changes are not covered. Revoke also refuses to count a conditional or wildcard grant as a replacement owner.
-- **Model scope.** v0.1 does not accept runtime OpenFGA condition context, create models on behalf of hosts, or manage tenancy. The demo creates a model because it is a standalone local example.
+- **Model scope.** fgakit does not accept runtime OpenFGA condition context, create models on behalf of hosts, or manage tenancy. The demo creates a model because it is a standalone local example.
+
+### Explain access on OpenFGA
+
+Enable `explanations: { authorizationModelId }` when creating the OpenFGA adapter and set `explainRelations: ["viewer"]` (or another intentional allowlist) on the resource policy. The handler checks the caller's manage permission before tracing another subject's access. Explanations can reveal intermediate IDs and memberships in the model. Enable them only where sharing managers can see the participating objects and usersets. To display names, implement `resolveExplanationObjects(objects, scope)` to return labeled references scoped to the same tenant.
+
+`allowed` is a live engine check. Paths describe direct tuples, computed relations, group membership, and parent inheritance in positive, unconditional model branches. The tracer limits work and skips intersections, exclusions, conditional tuples, and wildcards. `incomplete: true` means there may be other reasons for access, or the adapter could not produce any path. A denied check never returns a path. Reads are not a historical or transactionally consistent audit. Use a separate server-side authorization check for every protected action.
+
+### Share with AI agents
+
+Add `agent` to `subjectTypes`, allow it in the model's writable relations, and return only agents that the verified actor can share with from your directory. In `allowGrantTarget`, validate the submitted agent belongs to the intended tenant and is eligible for that resource. Your server must authenticate an agent credential and map it to a trusted `{ type: "agent", id }` when the agent acts. Never accept the acting agent ID from a browser field or tool arguments. fgakit does not provision agents, issue agent credentials, or run an MCP server.
 
 ## Add the React UI
 
 In a shadcn-configured app, add a registry item by URL. Run `npm run dev` in this repository to try the local registry. For a public distribution, host the files in `public/r` on a static server and use its HTTPS URL.
 
 ```sh
-npx shadcn@latest add https://github.com/samsonllam/fgakit/releases/download/v0.1.0/share-dialog.json
+npx shadcn@latest add https://github.com/samsonllam/fgakit/releases/download/v0.2.0/share-dialog.json
+npx shadcn@latest add https://github.com/samsonllam/fgakit/releases/download/v0.2.0/why-access.json
 ```
 
 The registry declares npm dependencies. The registry component styles are ordinary CSS and can be customized through the `--fgakit-*` variables.
@@ -94,3 +106,5 @@ export function DocumentSharing() {
 ```
 
 Use `onManageSource` to navigate to the ancestor's sharing settings, and `onChange` to refresh lists elsewhere. `Can` accepts a render function if you want a disabled control rather than hiding it. Mount the provider under the current authenticated account and remount it on an identity switch.
+
+To show an explanation, render `<WhyAccess object={doc} subject={selectedSubject} relation="viewer" />` inside the provider after the user requests it. `useExplanation` and `client.explain` expose the same data for custom UI. See [Mini Drive](../app/page.tsx) for an access list that opens an explanation on demand.

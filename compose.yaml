@@ -16,3 +16,10 @@ services:
       DEMO_ORIGIN: "${DEMO_ORIGIN:-http://127.0.0.1:3000}"
     ports:
       - "127.0.0.1:${DEMO_PORT:-3000}:3000"
+
+  spicedb:
+    profiles: [spicedb]
+    image: authzed/spicedb:v1.56.2
+    command: ["serve", "--grpc-preshared-key=fgakit-local-test", "--skip-release-check"]
+    ports:
+      - "127.0.0.1:${SPICEDB_PORT:-50051}:50051"

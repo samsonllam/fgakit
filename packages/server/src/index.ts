@@ -1,6 +1,6 @@
 import {
-  isRefPart, objectKey, parseObject, subjectKey, subjectType,
-  type AccessResult, type DirectGrant, type ObjectRef, type ShareConfig, type Subject, type SubjectRef,
+  isRefPart, objectKey, parseObject, parseSubjectKey, subjectKey, subjectType,
+  type AccessExplanation, type AccessResult, type DirectGrant, type ObjectRef, type ShareConfig, type Subject, type SubjectRef,
 } from "@fgakit/core";
 
 export type { ObjectRef, SubjectRef } from "@fgakit/core";
@@ -15,6 +15,7 @@ export type AuthzAdapter = {
   listDirectGrants?(object: ObjectRef): Promise<DirectGrant[]>;
   listSubjects?(object: ObjectRef, relation: string, types: readonly string[]):
     Promise<{ subjects: SubjectRef[]; incomplete: boolean }>;
+  explain?(subject: SubjectRef, relation: string, object: ObjectRef): Promise<AccessExplanation>;
 };
 
 type Scope = { actor: SubjectRef; object: ObjectRef };
@@ -31,6 +32,8 @@ export type ShareHandlerOptions = {
   directory?: Directory;
   /** Models and tenancy are host-defined. Return only ancestors that convey this exact role. */
   inheritedFrom?(object: ObjectRef, relation: string): Promise<Parent[]>;
+  /** Labels for objects already present in an authorized explanation. */
+  resolveExplanationObjects?(objects: readonly ObjectRef[], scope: Scope): Promise<Parent[]>;
   allowGrantTarget?(target: SubjectRef, scope: Scope): Promise<boolean>;
   basePath?: string;
 };
@@ -121,7 +124,7 @@ export function createShareHandler(options: ShareHandlerOptions) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith(`${basePath}/`)) return send(404);
     const action = url.pathname.slice(basePath.length);
-    const read = request.method === "GET" && ["/access", "/search", "/can"].includes(action);
+    const read = request.method === "GET" && ["/access", "/search", "/can", "/explain"].includes(action);
     const write = request.method === "POST" && ["/grant", "/revoke"].includes(action);
     if (!read && !write) return send(404);
 
@@ -142,6 +145,27 @@ export function createShareHandler(options: ShareHandlerOptions) {
       return send(200, { allowed: await adapter.check(actor, relation, object) });
     }
     if (!(await adapter.check(actor, policy.manageRelation, object))) return send(403);
+    if (action === "/explain") {
+      if (!policy.explainRelations?.length || !adapter.explain) return send(501);
+      const relation = url.searchParams.get("relation");
+      const raw = url.searchParams.get("subject") ?? "";
+      const subject = raw.length <= 512 ? parseSubjectKey(raw) : null;
+      if (!relation || !policy.explainRelations.includes(relation) ||
+          !subject || !policy.subjectTypes.includes(subjectType(subject))) return send(400);
+
+      const result = await adapter.explain(subject, relation, object);
+      const paths = result.allowed ? result.paths : [];
+      if (!options.resolveExplanationObjects || !paths.length) return send(200, { ...result, paths });
+      const refs = [...new Map(paths.flat().map(({ object: ref }) => [objectKey(ref), ref])).values()];
+      const labels = new Map((await options.resolveExplanationObjects(refs, scope))
+        .map((ref) => [objectKey(ref), ref.name]));
+      return send(200, {
+        ...result,
+        paths: paths.map((path) => path.map((step) => ({
+          ...step, object: { ...step.object, name: labels.get(objectKey(step.object)) ?? step.object.name },
+        }))),
+      });
+    }
     if (action === "/access") return listAccess(options, scope, policy.subjectTypes, roles);
     if (action === "/search") {
       if (!directory) return send(501);

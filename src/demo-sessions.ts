@@ -60,7 +60,7 @@ export function createDemoSessions(origin: string, capacity = 24) {
     if (!session) {
       if (!writing || pathname !== "/api/demo/session") return send(401);
       const input = await request.clone().json().catch(() => null);
-      if (input?.as !== "alice" && input?.as !== "bob") return send(400);
+      if (input?.as !== "alice" && input?.as !== "bob" && input?.as !== "agent") return send(400);
       if (allocated >= capacity) return send(503, { "retry-after": "60" });
       issued = randomBytes(32).toString("base64url");
       allocated++;
