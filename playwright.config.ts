@@ -8,7 +8,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL, trace: "retain-on-failure" },
   projects: [
-    { name: "chromium", use: devices["Desktop Chrome"] },
+    // README frames use a fixed, narrower viewport so the GIF stays small and readable.
+    { name: "chromium", use: { ...devices["Desktop Chrome"], ...(process.env.FGAKIT_DEMO_FRAMES ? { viewport: { width: 1000, height: 660 } } : {}) } },
     { name: "firefox", use: devices["Desktop Firefox"] },
     { name: "webkit", use: devices["Desktop Safari"] },
     { name: "mobile", use: devices["iPhone 13"] },

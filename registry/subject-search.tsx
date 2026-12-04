@@ -14,11 +14,6 @@ export type SubjectSearchHandle = {
   reset(): void;
 };
 
-function optionLabel(subject: Subject) {
-  const description = subjectDescription(subject);
-  return description ? `${subject.name}, ${description}` : subject.name;
-}
-
 /**
  * An ARIA 1.2 combobox with a list popup. It searches as you type after a short pause; arrow keys move
  * through suggestions, Enter picks one, and Escape closes the list before it closes a surrounding dialog.
@@ -139,17 +134,19 @@ export function SubjectSearch({
       {results.length ? <ul id={listId} role="listbox" aria-label="Suggestions" className="max-h-60 overflow-y-auto">
         {results.map((subject, index) => {
           const description = subjectDescription(subject);
-          return <li key={subjectKey(subject)} id={`${listId}-${index}`} role="option" aria-selected={index === activeIndex}
-            aria-label={optionLabel(subject)}
+          const active = index === activeIndex;
+          return <li key={subjectKey(subject)} id={`${listId}-${index}`} role="option" aria-selected={active}
             className={cn("flex cursor-default items-center gap-3 rounded-md px-2 py-1.5 text-sm select-none",
-              index === activeIndex && "bg-accent text-accent-foreground")}
+              active && "bg-accent text-accent-foreground")}
             onMouseDown={(event) => event.preventDefault()}
             onMouseMove={() => setActiveKey(subjectKey(subject))}
             onClick={() => choose(subject)}>
             <SubjectAvatar subject={subject} />
             <span className="grid min-w-0 flex-1">
               <span className="truncate font-medium">{subject.name}</span>
-              {description ? <span className="truncate text-xs text-muted-foreground">{description}</span> : null}
+              {description
+                ? <span className={cn("truncate text-xs", active ? "text-accent-foreground" : "text-muted-foreground")}>{description}</span>
+                : null}
             </span>
           </li>;
         })}
