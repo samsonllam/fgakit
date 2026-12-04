@@ -1,4 +1,11 @@
 /** @type {import("next").NextConfig} */
-const config = process.env.FGAKIT_STANDALONE === "1" ? { output: "standalone" } : {};
+const config = {
+  turbopack: {
+    rules: {
+      "*.css": { loaders: ["@tailwindcss/turbopack"] },
+    },
+  },
+  ...(process.env.FGAKIT_STANDALONE === "1" ? { output: "standalone" } : {}),
+};
 
 export default config;

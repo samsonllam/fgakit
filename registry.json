@@ -5,78 +5,95 @@
   "items": [
     {
       "name": "access-list",
-      "title": "Explain direct and inherited access",
       "type": "registry:component",
+      "title": "Access list",
+      "description": "Lists direct and inherited access with avatars, in-place role pickers, and links to where inherited access is granted.",
       "dependencies": [
-        "@fgakit/core"
+        "@fgakit/core@0.3.0"
+      ],
+      "registryDependencies": [
+        "avatar",
+        "badge",
+        "button",
+        "native-select"
       ],
       "files": [
         {
           "path": "registry/access-list.tsx",
-          "type": "registry:file",
+          "type": "registry:component",
           "target": "@components/fgakit/access-list.tsx"
         },
         {
-          "path": "registry/fgakit.css",
-          "type": "registry:file",
-          "target": "@components/fgakit/fgakit.css"
+          "path": "registry/role-select.tsx",
+          "type": "registry:component",
+          "target": "@components/fgakit/role-select.tsx"
+        },
+        {
+          "path": "registry/subject-avatar.tsx",
+          "type": "registry:component",
+          "target": "@components/fgakit/subject-avatar.tsx"
         }
       ]
     },
     {
       "name": "share-dialog",
-      "title": "Search, grant and revoke resource access",
       "type": "registry:component",
+      "title": "Share dialog",
+      "description": "A Google Docs-style sharing dialog: search people, groups and AI agents as you type, grant, change and remove roles, and copy a link.",
       "dependencies": [
-        "@fgakit/core",
-        "@fgakit/react"
+        "@fgakit/core@0.3.0",
+        "@fgakit/react@0.3.0"
+      ],
+      "registryDependencies": [
+        "avatar",
+        "badge",
+        "button",
+        "dialog",
+        "input",
+        "native-select"
       ],
       "files": [
         {
           "path": "registry/share-dialog.tsx",
-          "type": "registry:file",
+          "type": "registry:component",
           "target": "@components/fgakit/share-dialog.tsx"
         },
         {
           "path": "registry/access-list.tsx",
-          "type": "registry:file",
+          "type": "registry:component",
           "target": "@components/fgakit/access-list.tsx"
         },
         {
           "path": "registry/role-select.tsx",
-          "type": "registry:file",
+          "type": "registry:component",
           "target": "@components/fgakit/role-select.tsx"
         },
         {
           "path": "registry/subject-search.tsx",
-          "type": "registry:file",
+          "type": "registry:component",
           "target": "@components/fgakit/subject-search.tsx"
         },
         {
-          "path": "registry/fgakit.css",
-          "type": "registry:file",
-          "target": "@components/fgakit/fgakit.css"
+          "path": "registry/subject-avatar.tsx",
+          "type": "registry:component",
+          "target": "@components/fgakit/subject-avatar.tsx"
         }
       ]
     },
     {
       "name": "why-access",
-      "title": "Trace why a subject has access",
       "type": "registry:component",
+      "title": "Why access",
+      "description": "Explains how a subject has access on OpenFGA, from group membership through inherited roles.",
       "dependencies": [
-        "@fgakit/core",
-        "@fgakit/react"
+        "@fgakit/core@0.3.0",
+        "@fgakit/react@0.3.0"
       ],
       "files": [
         {
           "path": "registry/why-access.tsx",
-          "type": "registry:file",
+          "type": "registry:component",
           "target": "@components/fgakit/why-access.tsx"
-        },
-        {
-          "path": "registry/fgakit.css",
-          "type": "registry:file",
-          "target": "@components/fgakit/fgakit.css"
         }
       ]
     }

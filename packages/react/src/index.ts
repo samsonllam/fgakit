@@ -106,7 +106,9 @@ function useRead<T>(load: (signal: AbortSignal) => Promise<T>, enabled: boolean)
   }, [load, version, enabled]);
 
   const active = enabled && result?.load === load && result.version === version ? result : undefined;
-  return { data: active?.data, error: active?.error, loading: enabled && !active, refresh };
+  // While refreshing the same read, keep showing the last data so lists and their focus stay in place.
+  const previous = enabled && !active && result?.load === load ? result.data : undefined;
+  return { data: active ? active.data : previous, error: active?.error, loading: enabled && !active, refresh };
 }
 
 export function useCan({ type, id }: ObjectRef, relation: string, enabled = true) {
