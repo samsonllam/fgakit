@@ -1,0 +1,38 @@
+name: Registry install check
+
+# Installs the built shadcn registry items into fresh shadcn apps (Base UI and Radix bases), then
+# type-checks, builds and drives the share dialog. It depends on create-next-app, npm and the shadcn
+# registry being reachable, so it runs separately from CI and does not gate releases.
+on:
+  pull_request:
+    paths:
+      - 'registry/**'
+      - 'registry.json'
+      - 'packages/core/**'
+      - 'packages/react/**'
+      - 'packages/server/**'
+      - 'scripts/verify-registry.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/registry.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify:registry
