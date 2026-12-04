@@ -58,8 +58,9 @@ export const share = createShareHandler({
 Mount the handler behind your auth and same-origin checks. Provision the first owner out of band and write the parent and group membership relations through your application. See the [integration guide](INTEGRATION.md) for host duties. If a process creates a long-lived Authzed client, call `client.close()` when it shuts down.
 
 - Writes are direct and idempotent. A duplicate does not change an existing caveat or expiration. Keep managed roles unconditional, with no caveats or expiration for owners. Every owner removal must use the guard, including out-of-band maintenance.
+- A role change (`POST /change`) creates the new relation and deletes the old one in a single write. Demoting an owner adds a precondition that another unconditional owner still exists, so the last owner is never demoted. If the subject already holds the new relation, it is kept as is.
 - Checks and lists request fully consistent reads. Wildcards and unresolved caveats cannot be shown as named effective subjects, so the adapter marks those lists incomplete. The direct list omits caveated rows. A conditional check never returns `true`.
-- Like OpenFGA, the effective list does not prove the inheritance source. Supply the handler's optional `inheritedFrom` to label relationships known to your app. The built-in `WhyAccess` path tracer is OpenFGA-only in v0.2.
+- Like OpenFGA, the effective list does not prove the inheritance source. Supply the handler's optional `inheritedFrom` to label relationships known to your app. The built-in `WhyAccess` path tracer is OpenFGA-only in v0.3.
 - Applications should bound requested schema and tenant scope and keep client credentials on the server.
 
 Test against the disposable local SpiceDB service:

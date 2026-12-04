@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/samsonllam/fgakit/security/advisories/new
+    about: Report vulnerabilities privately. Please do not open a public issue for them.
+  - name: Ask a question or share an idea
+    url: https://github.com/samsonllam/fgakit/discussions
+    about: Setup help, modeling questions and early ideas belong in Discussions.
