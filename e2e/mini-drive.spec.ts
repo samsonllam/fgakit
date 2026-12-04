@@ -1,54 +1,89 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-async function searchFor(page: Page, name: string, query = name) {
-  await page.getByLabel("Find a person").fill(query);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("option", { name })).toBeAttached();
-  await page.getByLabel("Share with").selectOption({ label: name });
+const locked = "Locked. Share Marketing as Alice to give Bob access.";
+const content = "Lead with the customer story.";
+
+function search(dialog: Locator) {
+  return dialog.getByRole("combobox", { name: "Add people, groups or agents" });
 }
 
-async function frame(page: Page, name: string) {
+/** Type into the search, then pick a suggestion. */
+async function pick(dialog: Locator, option: string, query = option) {
+  await search(dialog).fill(query);
+  await dialog.getByRole("option", { name: option }).click();
+  await expect(search(dialog)).toHaveValue(query);
+}
+
+/** Write a README frame from the Chromium run when FGAKIT_DEMO_FRAMES is set. */
+async function frame(page: Page, name: string, focus?: Locator) {
   const dir = test.info().project.name === "chromium" && process.env.FGAKIT_DEMO_FRAMES;
-  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  if (!dir) return;
+  if (focus) await focus.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${dir}/${name}.png`, animations: "disabled", caret: "initial" });
 }
 
-test("Alice can grant and revoke inherited access in Mini Drive", async ({ page }) => {
+async function scan(page: Page) {
+  if (test.info().project.name !== "chromium") return;
+  // Scan the settled UI, not a frame of the dialog's fade-in.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(result.violations).toEqual([]);
+}
+
+test("Alice shares a folder, changes the role in place, and revokes inherited access", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Bob", exact: true }).click();
-  await expect(page.getByText("Locked. Share Marketing as Alice to give Bob access.")).toBeVisible();
+  await expect(page.getByText(locked)).toBeVisible();
   await expect(page.getByRole("button", { name: "Share Marketing" })).toHaveCount(0);
-  await frame(page, "01-locked");
+  await frame(page, "01-locked", page.getByText(locked));
 
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Marketing" }).click();
   const dialog = page.getByRole("dialog", { name: "Share Marketing" });
   await expect(dialog).toBeVisible();
-  await searchFor(page, "Bob");
-  await dialog.getByLabel("Role").selectOption("viewer");
-  await frame(page, "02-share");
-  await dialog.getByRole("button", { name: "Grant access" }).click();
+  await search(dialog).fill("b");
+  await expect(dialog.getByRole("option", { name: "Bob" })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: "Brief Assistant AI agent" })).toBeVisible();
+  await frame(page, "02-search");
+  await dialog.getByRole("option", { name: "Bob" }).click();
+  await dialog.getByRole("combobox", { name: "Role for new access" }).selectOption("viewer");
+  await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByText("Shared with Bob.")).toBeVisible();
+  await frame(page, "03-shared");
+
+  await dialog.getByRole("combobox", { name: "Change Bob’s Viewer role" }).selectOption("editor");
+  await expect(dialog.getByText("Bob is now Editor.")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Change Bob’s Editor role" })).toHaveValue("editor");
+  await frame(page, "04-role-changed");
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByText("viewer · via folder: Marketing")).toBeVisible();
-  await frame(page, "03-inherited");
+  await expect(dialog).toHaveCount(0);
+  const bobRow = page.getByRole("region", { name: "Who can access Launch brief" }).getByRole("listitem")
+    .filter({ hasText: "Bob" }).filter({ hasText: "Via folder: Marketing" });
+  await expect(bobRow).toContainText("Editor");
+  await page.getByRole("button", { name: "Why? Bob’s editor access" }).click();
+  await expect(page.getByRole("list", { name: "Access path 1" }).getByRole("listitem")).toHaveText([
+    "editor granted on Marketing", "editor on Launch brief via parent",
+  ]);
+  await frame(page, "05-why", page.getByRole("list", { name: "Access path 1" }));
 
   await page.getByRole("button", { name: "Bob", exact: true }).click();
-  await expect(page.getByText("Lead with the customer story.")).toBeVisible();
-  await frame(page, "04-readable");
+  await expect(page.getByText(content)).toBeVisible();
+  await frame(page, "06-readable", page.getByText(content));
   await page.getByRole("button", { name: "Alice", exact: true }).click();
 
   await page.getByRole("button", { name: "Manage Marketing" }).click();
-  await dialog.getByRole("button", { name: "Remove Bob’s viewer access" }).click();
-  await expect(dialog.getByText("Removed Bob’s viewer access.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove Bob’s editor access" }).click();
+  await expect(dialog.getByText("Removed Bob’s editor access.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Bob", exact: true }).click();
-  await expect(page.getByText("Locked. Share Marketing as Alice to give Bob access.")).toBeVisible();
-  await frame(page, "05-revoked");
+  await expect(page.getByText(locked)).toBeVisible();
+  await frame(page, "07-revoked", page.getByText(locked));
 });
 
-test("the sharing dialog shows why the last owner cannot be removed", async ({ page }) => {
+test("the last owner can be neither removed nor demoted", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Studio" }).click();
@@ -57,6 +92,35 @@ test("the sharing dialog shows why the last owner cannot be removed", async ({ p
   await remove.click();
   await expect(dialog.getByRole("alert")).toHaveText("Keep at least one owner.");
   await expect(remove).toBeVisible();
+
+  const role = dialog.getByRole("combobox", { name: "Change Alice’s Owner role" });
+  await role.selectOption("viewer");
+  await expect(dialog.getByRole("alert")).toHaveText("Keep at least one owner.");
+  await expect(role).toHaveValue("owner");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Share Studio" })).toBeVisible();
+});
+
+test("a role change keeps the row and its focus in place", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alice", exact: true }).click();
+  await page.getByRole("button", { name: "Share Marketing" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share Marketing" });
+  await pick(dialog, "Bob");
+  await dialog.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(dialog.getByText("Shared with Bob.")).toBeVisible();
+  await expect(search(dialog)).toBeFocused();
+  await expect(search(dialog)).toHaveValue("");
+
+  const role = dialog.getByRole("combobox", { name: "Change Bob’s Viewer role" });
+  await role.focus();
+  await role.selectOption("owner");
+  await expect(dialog.getByText("Bob is now Owner.")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Change Bob’s Owner role" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Bob", exact: true }).click();
+  await expect(page.getByText(content)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share Marketing" })).toBeVisible();
 });
 
 test("the dialog is keyboard operable, restores focus, and fits the viewport", async ({ page }) => {
@@ -66,23 +130,41 @@ test("the dialog is keyboard operable, restores focus, and fits the viewport", a
   await trigger.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Share Marketing" });
-  await expect(dialog.getByLabel("Find a person")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(dialog.getByRole("button", { name: "Search", exact: true })).toBeFocused();
+  const input = search(dialog);
+  await expect(input).toBeFocused();
   const bounds = await dialog.boundingBox();
   const viewport = page.viewportSize();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport!.width);
   expect(bounds!.height).toBeLessThanOrEqual(viewport!.height);
 
-  if (test.info().project.name === "chromium") {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(result.violations).toEqual([]);
-  }
+  await page.keyboard.type("br");
+  await expect(dialog.getByRole("option", { name: "Brief Assistant AI agent" })).toBeVisible();
+  await expect(input).toHaveAttribute("aria-expanded", "true");
+  await scan(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("listbox")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(input).toHaveAttribute("aria-activedescendant", /-list-0$/);
+  await page.keyboard.press("Enter");
+  await expect(input).toHaveValue("Brief Assistant");
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("combobox", { name: "Role for new access" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Share", exact: true })).toBeFocused();
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
+
+  if (test.info().project.name === "chromium") {
+    await page.getByRole("button", { name: "Dark theme" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await trigger.click();
+    await expect(dialog).toBeVisible();
+    await scan(page);
+  }
 });
 
 test("visitors have independent sharing state and can reset their demo", async ({ page, browser, baseURL }) => {
@@ -91,21 +173,22 @@ test("visitors have independent sharing state and can reset their demo", async (
     await page.goto("/");
     await page.getByRole("button", { name: "Alice", exact: true }).click();
     await page.getByRole("button", { name: "Share Marketing" }).click();
-    await searchFor(page, "Bob");
-    await page.getByRole("button", { name: "Grant access" }).click();
-    await expect(page.getByText("Shared with Bob.")).toBeVisible();
-    await page.getByRole("button", { name: "Close" }).click();
+    const dialog = page.getByRole("dialog", { name: "Share Marketing" });
+    await pick(dialog, "Bob");
+    await dialog.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(dialog.getByText("Shared with Bob.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
 
     await visitor.goto("/");
     await visitor.getByRole("button", { name: "Bob", exact: true }).click();
-    await expect(visitor.getByText("Locked. Share Marketing as Alice to give Bob access.")).toBeVisible();
+    await expect(visitor.getByText(locked)).toBeVisible();
 
     await page.getByRole("button", { name: "Bob", exact: true }).click();
-    await expect(page.getByText("Lead with the customer story.")).toBeVisible();
+    await expect(page.getByText(content)).toBeVisible();
     await page.getByRole("button", { name: "Reset demo" }).click();
     await expect(page.getByText("Demo reset. Choose Alice or Bob to start again.")).toBeVisible();
     await page.getByRole("button", { name: "Bob", exact: true }).click();
-    await expect(page.getByText("Locked. Share Marketing as Alice to give Bob access.")).toBeVisible();
+    await expect(page.getByText(locked)).toBeVisible();
   } finally {
     await visitor.close();
   }
@@ -116,8 +199,8 @@ test("Alice can see why Bob has inherited access and share with an AI agent", as
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Studio" }).click();
   const studio = page.getByRole("dialog", { name: "Share Studio" });
-  await searchFor(page, "Engineering (1 member)", "Engineering");
-  await studio.getByRole("button", { name: "Grant access" }).click();
+  await pick(studio, "Engineering Group · 1 member", "Engineering");
+  await studio.getByRole("button", { name: "Share", exact: true }).click();
   await expect(studio.getByText("Shared with Engineering.")).toBeVisible();
   await studio.getByRole("button", { name: "Close" }).click();
 
@@ -131,21 +214,31 @@ test("Alice can see why Bob has inherited access and share with an AI agent", as
     "Member of Engineering", "viewer granted on Studio",
     "viewer on Marketing via parent", "viewer on Launch brief via parent",
   ]);
-  if (test.info().project.name === "chromium") {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(result.violations).toEqual([]);
-  }
+  await scan(page);
   await page.keyboard.press("Enter");
   await expect(whyBob).toBeFocused();
   await expect(page.getByRole("list", { name: "Access path 1" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Share Marketing" }).click();
   const marketing = page.getByRole("dialog", { name: "Share Marketing" });
-  await searchFor(page, "Brief Assistant · AI agent", "Brief Assistant");
-  await marketing.getByRole("button", { name: "Grant access" }).click();
+  await pick(marketing, "Brief Assistant AI agent", "Brief Assistant");
+  await marketing.getByRole("button", { name: "Share", exact: true }).click();
   await expect(marketing.getByText("Shared with Brief Assistant.")).toBeVisible();
+  await expect(marketing.getByRole("listitem").filter({ hasText: "Brief Assistant" })).toContainText("AI agent");
   await marketing.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Brief Assistant", exact: true }).click();
-  await expect(page.getByText("Lead with the customer story.")).toBeVisible();
+  await expect(page.getByText(content)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Why\?/ })).toHaveCount(0);
+});
+
+test("the dialog copies the resource link", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Clipboard permissions are granted only in Chromium");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alice", exact: true }).click();
+  await page.getByRole("button", { name: "Share Marketing" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share Marketing" });
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await expect(dialog.getByText("Link copied.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/#folder-marketing$/);
 });

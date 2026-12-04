@@ -196,7 +196,7 @@ async function exercise(app, base) {
         await dialog.getByRole("combobox", { name: "Change Ada Lovelace’s Owner role" }).selectOption("viewer");
         assert.equal(await dialog.getByRole("alert").textContent(), "Keep at least one owner.");
         await search.fill("design");
-        await dialog.getByRole("option", { name: "Design, Group · 3 members" }).click();
+        await dialog.getByRole("option", { name: "Design Group · 3 members" }).click();
         await dialog.getByRole("button", { name: "Share", exact: true }).click();
         await dialog.getByText("Shared with Design.").waitFor();
         await page.screenshot({ path: join(work, `${base}-dialog.png`) });
