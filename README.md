@@ -1,12 +1,154 @@
 # fgakit
 
-**Add resource sharing to your React app with OpenFGA or SpiceDB.** Share with people, groups, and AI agents. Show who has access and, on OpenFGA, trace how a grant reaches a resource. Keep your own authentication, directory, and authorization model.
+**Google Docs-style sharing for React apps on OpenFGA or SpiceDB.** A share dialog, an access list and "why does this person have access?", installed as shadcn components that match your app, on a server handler that authorizes every change.
 
-![Mini Drive walkthrough: Bob cannot open Launch brief, Alice shares Marketing as Viewer, the document shows inherited access, and revoking the folder grant locks it again.](docs/assets/mini-drive.gif)
+[![npm](https://img.shields.io/npm/v/@fgakit/react?label=npm&color=0b7a50)](https://www.npmjs.com/package/@fgakit/react)
+[![CI](https://github.com/samsonllam/fgakit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samsonllam/fgakit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Try Mini Drive
+![Mini Drive: Bob cannot open Launch brief. Alice searches for Bob and shares the Marketing folder, changes his role to Editor in place, sees why he can edit the brief, and removes the folder grant to lock it again.](docs/assets/mini-drive.gif)
 
-Requires [Node.js 22.18+](https://nodejs.org/) and [Docker Compose](https://docs.docker.com/compose/). From this repository:
+- **Share with people, groups and AI agents.** Search as you type, change roles in place, remove access, copy a link.
+- **See who has access and why.** Direct and inherited access in one list, and on OpenFGA, the path from group membership to the resource.
+- **Safe by default.** The browser only talks to your server. Every write is checked again there, nobody can grant, change or remove a role above their own, and the last owner cannot be removed or demoted.
+- **Yours to change.** The components are copied into your project and use your shadcn primitives and theme, in light and dark mode. Keep your own authentication, user directory and authorization model.
+
+Try it on your machine in one command: `docker compose --profile demo up --build`, then open [http://127.0.0.1:3000](http://127.0.0.1:3000). See [Run Mini Drive](#run-mini-drive).
+
+## Add sharing to your app
+
+This assumes a Next.js app with [shadcn](https://ui.shadcn.com/docs/installation) set up and an OpenFGA store. Any shadcn base works; the components use only what Base UI and Radix share.
+
+**1. Install.** The registry item brings `@fgakit/core`, `@fgakit/react` and the shadcn primitives it needs.
+
+```sh
+npx shadcn@latest add https://samsonllam.github.io/fgakit/r/share-dialog.json
+npm install @fgakit/server @fgakit/openfga @openfga/sdk
+```
+
+**2. Model.** Your OpenFGA model needs direct roles on the resource type you share, for example:
+
+```
+model
+  schema 1.1
+type user
+type doc
+  relations
+    define owner: [user]
+    define editor: [user]
+    define viewer: [user]
+```
+
+**3. Mount the share routes** in `app/api/share/[action]/route.ts`. Replace `getUser`, `searchUsers` and `findUsers` with your session and user directory.
+
+```ts
+import { OpenFgaClient } from "@openfga/sdk";
+import { createInProcessOwnerLock, createOpenFgaAdapter } from "@fgakit/openfga";
+import { createShareHandler } from "@fgakit/server";
+import { findUsers, getUser, searchUsers } from "@/lib/users";
+
+function createShare() {
+  const fga = new OpenFgaClient({
+    apiUrl: process.env.FGA_API_URL!,
+    storeId: process.env.FGA_STORE_ID!,
+    authorizationModelId: process.env.FGA_MODEL_ID!,
+  });
+  return createShareHandler({
+    basePath: "/api/share",
+    // One process. With several replicas, pass a lock shared by all of them.
+    adapter: createOpenFgaAdapter(fga, { ownerLock: createInProcessOwnerLock() }),
+    // The acting user always comes from your verified session, never from the request body.
+    async getActor(request) {
+      const user = await getUser(request);
+      return user ? { type: "user", id: user.id } : null;
+    },
+    // Return { type: "user", id, name, avatarUrl? } for the people the actor may share with.
+    directory: { search: (query) => searchUsers(query), resolve: (refs) => findUsers(refs) },
+    config: {
+      doc: {
+        roles: [{ relation: "viewer" }, { relation: "editor" }, { relation: "owner" }],
+        manageRelation: "owner",
+        subjectTypes: ["user"],
+      },
+    },
+  });
+}
+
+// Created on the first request, so `next build` does not need the OpenFGA settings.
+let share: ReturnType<typeof createShare> | undefined;
+
+async function handle(request: Request) {
+  // Accept writes only from your own pages.
+  if (request.method === "POST" && request.headers.get("origin") !== process.env.APP_ORIGIN) {
+    return new Response(null, { status: 403 });
+  }
+  share ??= createShare();
+  return share(request);
+}
+
+export { handle as GET, handle as POST };
+```
+
+**4. Open the dialog** from any client component.
+
+```tsx
+"use client";
+
+import { useState } from "react";
+import { createShareClient, ShareProvider } from "@fgakit/react";
+import { Button } from "@/components/ui/button";
+import { ShareDialog } from "@/components/fgakit/share-dialog";
+
+const client = createShareClient({ basePath: "/api/share" });
+const roles = [
+  { relation: "viewer", label: "Viewer" },
+  { relation: "editor", label: "Editor" },
+  { relation: "owner", label: "Owner" },
+];
+
+export function ShareButton({ id, title }: { id: string; title: string }) {
+  const [open, setOpen] = useState(false);
+  return <ShareProvider client={client}>
+    <Button onClick={() => setOpen(true)}>Share</Button>
+    {open ? <ShareDialog object={{ type: "doc", id }} name={title} roles={roles}
+      onClose={() => setOpen(false)} /> : null}
+  </ShareProvider>;
+}
+```
+
+Add the access list or the access explanation the same way:
+
+```sh
+npx shadcn@latest add https://samsonllam.github.io/fgakit/r/access-list.json
+npx shadcn@latest add https://samsonllam.github.io/fgakit/r/why-access.json
+```
+
+The registry URL always serves the latest release. To pin a version, use the JSON attached to a [GitHub release](https://github.com/samsonllam/fgakit/releases). The [integration guide](docs/INTEGRATION.md) covers groups, AI agents, inherited access, access explanations, every route and the host's security duties. For SpiceDB, see the [SpiceDB guide](docs/SPICEDB.md).
+
+## Packages
+
+| Package | Use it for |
+|---|---|
+| [`@fgakit/server`](packages/server) | A Fetch API handler for your authenticated routes: access lists, search, permission checks, grant, change role and revoke. |
+| [`@fgakit/openfga`](packages/openfga) | The OpenFGA adapter, with optional access-path explanations. |
+| [`@fgakit/spicedb`](packages/spicedb) | The SpiceDB adapter. |
+| [`@fgakit/react`](packages/react) | The browser client, hooks, and `<Can>` for showing or disabling UI. Always enforce permissions again on the server. |
+| [`@fgakit/core`](packages/core) | Shared types. |
+| shadcn registry | `share-dialog`, `access-list` and `why-access`, copied into your project. |
+
+**Not included, on purpose:** "anyone with the link" access and inviting people by email who have no account yet. Public links need wildcard subjects, which change what an access list can prove. Email invites need pending identities and a delivery flow. Both are deferred until users ask for them, so please [open a discussion](https://github.com/samsonllam/fgakit/discussions) if you need one. The copy-link button copies an address; it does not grant access.
+
+## Run Mini Drive
+
+Mini Drive is a small demo of inherited access: a workspace, a folder and a document. Each browser session gets its own synthetic sandbox for 30 minutes. It is a teaching sandbox, not a production identity or tenancy example.
+
+With [Docker Compose](https://docs.docker.com/compose/) only:
+
+```sh
+docker compose --profile demo up --build
+```
+
+Or with [Node.js 22.18+](https://nodejs.org/), for development:
 
 ```sh
 npm ci
@@ -14,32 +156,14 @@ docker compose up -d
 npm run dev
 ```
 
-Docker-only alternative: run `docker compose --profile demo up --build -d`. Then open [http://127.0.0.1:3000](http://127.0.0.1:3000).
+Then open [http://127.0.0.1:3000](http://127.0.0.1:3000):
 
 1. Pick **Bob** and check that **Launch brief** is locked.
-2. Pick **Alice**, open **Share Marketing**, search for Bob, and grant **Viewer**.
-3. The access list shows **via folder: Marketing**. Switch to Bob and read the brief.
-4. Switch back to Alice, open **Manage Marketing** next to the inherited row, and remove Bob. The brief locks again.
+2. Pick **Alice**, select **Share Marketing**, type "Bob", pick him and select **Share**.
+3. Change Bob's role to **Editor** in the dialog, then close it. The access list shows **Via folder: Marketing**. Select **Why?** to see the path.
+4. Switch to Bob and read the brief. Switch back to Alice, select **Manage Marketing**, and remove Bob. The brief locks again.
 
-Try sharing **Studio** with **Engineering**, then click **Why?** next to Bob's Viewer entry to see his path through the group, workspace, and folder. Share **Marketing** with **Brief Assistant**, then switch to the assistant to confirm that an agent can read the brief. Each browser session gets its own synthetic workspace for 30 minutes. Use **Reset demo** to clear all changes. Mini Drive is a teaching sandbox, not a production identity or tenancy example. Stop OpenFGA with `docker compose down`.
-
-## Use it in your app
-
-- **`@fgakit/server`** mounts behind your own authentication. It checks permissions before writing grants and serves access lists, subject search, and permission checks.
-- **`@fgakit/openfga`** wraps a model-pinned SDK client on the server. It reads direct grants, lists effective subjects, and grants or revokes direct tuples.
-- **`@fgakit/spicedb`** wraps the official Authzed client on the server. See the [SpiceDB guide](docs/SPICEDB.md) for a sample schema and role mapping.
-- **`@fgakit/react`** provides a share client, hooks, and `<Can>` for UI visibility or disabled states. Always enforce permissions again on the server.
-- **`@fgakit/core`** contains the shared types. The **shadcn registry** copies ShareDialog, AccessList, and WhyAccess into your project so you can style or change them.
-
-Install the packages directly from npm. See [GitHub Releases](https://github.com/samsonllam/fgakit/releases) for versioned artifacts:
-
-```sh
-npm install @fgakit/core @fgakit/server @fgakit/openfga @fgakit/react @openfga/sdk
-```
-
-For SpiceDB, install `@fgakit/spicedb` and `@authzed/authzed-node` instead of the OpenFGA adapter and SDK.
-
-Try the [independent project-sharing example](examples/project-sharing/README.md), or see the [integration guide](docs/INTEGRATION.md) for a complete server mount, React example, registry commands, and the limits of inherited access reporting.
+Also try sharing **Studio** with the **Engineering** group, or **Marketing** with **Brief Assistant**, an AI agent. **Reset demo** clears your changes. Stop the services with `docker compose --profile demo down`. To host it, see [Deploy the public demo](docs/DEPLOYING-DEMO.md).
 
 ## Test and contribute
 
@@ -50,8 +174,8 @@ npx playwright install chromium firefox webkit
 npm run check
 ```
 
-`npm run check` runs unit and live OpenFGA and SpiceDB integration tests, builds the app and registry, runs cross-browser end-to-end tests, and checks the packages in an independent consumer. To test without Docker, use `npm run test:unit`.
+`npm run check` runs unit tests and live OpenFGA and SpiceDB tests, builds the app and registry, runs the browser suite in four browser profiles, and installs the packages in an independent consumer. Without Docker, use `npm run test:unit`. `npm run verify:registry` installs the registry items into fresh shadcn apps on the Base UI and Radix bases.
 
-See [what changed](CHANGELOG.md), [compatibility](docs/COMPATIBILITY.md), [Contributing](CONTRIBUTING.md), the [MVP spec](docs/MVP-SPEC.md), and the [release runbook](docs/RELEASING.md). For vulnerabilities, see [Security](SECURITY.md).
+See [Contributing](CONTRIBUTING.md), [what changed](CHANGELOG.md), [compatibility](docs/COMPATIBILITY.md) and the [release runbook](docs/RELEASING.md). Questions and ideas go to [Discussions](https://github.com/samsonllam/fgakit/discussions). Report vulnerabilities privately as described in the [security policy](SECURITY.md).
 
 [MIT License](LICENSE)

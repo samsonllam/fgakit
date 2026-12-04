@@ -1,0 +1,55 @@
+name: Deploy registry to GitHub Pages
+
+# Serves the shadcn registry built from a release tag at https://samsonllam.github.io/fgakit/r/<item>.json,
+# so that URL always matches the latest released packages. The publish workflow calls this after the npm
+# packages for the tag are live. To redeploy, run it by hand on a release tag: the github-pages
+# environment only accepts v* tags.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require a release tag
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          echo "Deploy the registry from a release tag, not $GITHUB_REF." >&2
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build:packages && npm run build:registry
+      - name: Assemble the site after checking the tag and its npm packages
+        run: node scripts/build-pages.mjs "$GITHUB_REF_NAME" _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

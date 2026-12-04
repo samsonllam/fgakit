@@ -1,6 +1,6 @@
 {
   "name": "@fgakit/openfga",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "license": "MIT",
   "description": "OpenFGA adapter for fgakit",
@@ -26,7 +26,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@fgakit/core": "0.2.0",
+    "@fgakit/core": "0.3.0",
     "@openfga/sdk": "0.9.8"
   }
 }

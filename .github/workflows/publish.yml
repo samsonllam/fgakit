@@ -51,3 +51,11 @@ jobs:
         run: npm run verify:packages -- "$GITHUB_REF_NAME"
       - name: Publish packages in dependency order
         run: node scripts/publish-packages.mjs "$GITHUB_REF_NAME"
+
+  registry:
+    needs: publish
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

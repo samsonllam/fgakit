@@ -48,10 +48,51 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
 
   async function write(subject: SubjectRef, relation: string, object: ObjectRef,
     operation: v1.RelationshipUpdate_Operation, optionalPreconditions: v1.Precondition[] = []) {
+    await writeAll(object, subject, [[relation, operation]], optionalPreconditions);
+  }
+
+  async function writeAll(object: ObjectRef, subject: SubjectRef,
+    updates: [string, v1.RelationshipUpdate_Operation][], optionalPreconditions: v1.Precondition[] = []) {
     await client.writeRelationships(v1.WriteRelationshipsRequest.create({
       optionalPreconditions,
-      updates: [{ operation, relationship: { resource: objectRef(object), relation, subject: spiceSubject(subject) } }],
+      updates: updates.map(([relation, operation]) => ({
+        operation, relationship: { resource: objectRef(object), relation, subject: spiceSubject(subject) },
+      })),
     }));
+  }
+
+  /** A precondition that the exact subject still holds this relation on the object. */
+  function holds(object: ObjectRef, relation: string, ref: SubjectRef) {
+    return v1.Precondition.create({
+      operation: v1.Precondition_Operation.MUST_MATCH,
+      filter: {
+        ...filter(object, relation),
+        optionalSubjectFilter: {
+          subjectType: ref.type, optionalSubjectId: ref.id,
+          optionalRelation: { relation: ref.relation ?? "" },
+        },
+      },
+    });
+  }
+
+  /**
+   * Find a replacement owner for a guarded removal. Returns null when there is nothing to protect,
+   * "last-owner" when the subject is the only unconditional direct owner, or a precondition otherwise.
+   */
+  async function ownerGuard(subject: SubjectRef, relation: string, object: ObjectRef) {
+    const target = subjectKey(subject);
+    const owners = await read(object, relation);
+    if (!owners.some((row) => {
+      const ref = subjectRef(row.subject);
+      return ref && subjectKey(ref) === target;
+    })) return null;
+    const alternate = owners.flatMap((row) => {
+      const ref = subjectRef(row.subject);
+      return ref && subjectKey(ref) !== target && !row.optionalCaveat && !row.optionalExpiresAt ? [ref] : [];
+    })[0];
+    if (!alternate) return "last-owner" as const;
+    // Recheck the exact alternate in the same transaction as the deletion.
+    return holds(object, relation, alternate);
   }
 
   return {
@@ -77,35 +118,45 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
         return "revoked" as const;
       }
 
-      const target = subjectKey(subject);
       for (let attempt = 0; ; attempt++) {
-        const owners = await read(object, direct);
-        if (!owners.some((row) => {
-          const ref = subjectRef(row.subject);
-          return ref && subjectKey(ref) === target;
-        })) return "revoked" as const;
-        const alternate = owners.find((row) => {
-          const ref = subjectRef(row.subject);
-          return ref && subjectKey(ref) !== target && !row.optionalCaveat && !row.optionalExpiresAt;
-        })?.subject;
-        if (!alternate?.object) return "last-owner" as const;
-
-        // Recheck the exact alternate in the same transaction as the deletion.
-        const hasAlternate = v1.Precondition.create({
-          operation: v1.Precondition_Operation.MUST_MATCH,
-          filter: {
-            ...filter(object, direct),
-            optionalSubjectFilter: {
-              subjectType: alternate.object.objectType, optionalSubjectId: alternate.object.objectId,
-              optionalRelation: { relation: alternate.optionalRelation },
-            },
-          },
-        });
+        const guard = await ownerGuard(subject, direct, object);
+        if (!guard) return "revoked" as const;
+        if (guard === "last-owner") return guard;
         try {
-          await remove([hasAlternate]);
+          await remove([guard]);
           return "revoked" as const;
         } catch (error) {
           if (attempt >= 2 || !hasCode(error, grpc.preconditionFailed)) throw error;
+        }
+      }
+    },
+    /** Creates the new relationship and deletes the old one in one SpiceDB write. */
+    async changeRole(subject: SubjectRef, from: string, to: string, object: ObjectRef, { preserveOwner }: { preserveOwner: boolean }) {
+      const fromRelation = writeName(object, from);
+      const toRelation = writeName(object, to);
+      const guarded = preserveOwner || fromRelation === writeName(object, "owner");
+      const { CREATE, DELETE } = v1.RelationshipUpdate_Operation;
+      let keepExisting = false;
+      for (let attempt = 0; ; attempt++) {
+        const guard = guarded ? await ownerGuard(subject, fromRelation, object) : null;
+        if (guard === "last-owner") return guard;
+        const preconditions = guard ? [guard] : [];
+        try {
+          if (keepExisting) {
+            // Keep an existing target relationship unchanged (including any caveat), but only delete
+            // the old role while the target still exists.
+            await writeAll(object, subject, [[fromRelation, DELETE]], [...preconditions, holds(object, toRelation, subject)]);
+          } else {
+            await writeAll(object, subject, [[toRelation, CREATE], [fromRelation, DELETE]], preconditions);
+          }
+          return "changed" as const;
+        } catch (error) {
+          if (!keepExisting && hasCode(error, grpc.alreadyExists)) {
+            keepExisting = true;
+            continue;
+          }
+          if (attempt >= 2 || !hasCode(error, grpc.preconditionFailed)) throw error;
+          keepExisting = false;
         }
       }
     },

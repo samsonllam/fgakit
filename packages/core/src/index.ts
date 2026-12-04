@@ -1,6 +1,11 @@
 export type ObjectRef = { type: string; id: string };
 export type SubjectRef = ObjectRef & { relation?: string };
-export type Subject = SubjectRef & { name: string; memberCount?: number };
+export type Subject = SubjectRef & {
+  name: string;
+  memberCount?: number;
+  /** An http(s) URL or same-origin path for a picture. UIs show initials when it is absent or fails to load. */
+  avatarUrl?: string;
+};
 export type Role = { relation: string; label?: string };
 export type DirectGrant = { subject: SubjectRef; relation: string };
 export type AccessGrant = { subject: Subject; relation: string } & (
@@ -19,11 +24,14 @@ export type AccessStep = {
 /** Paths are ordered from the requested subject to the requested object and relation. */
 export type AccessExplanation = { allowed: boolean; paths: AccessStep[][]; incomplete: boolean };
 export type GrantInput = { object: ObjectRef; subject: SubjectRef; relation: string };
+/** Replace the subject's direct `from` role with `to` on one object. */
+export type RoleChangeInput = { object: ObjectRef; subject: SubjectRef; from: string; to: string };
 export type SharePolicy = {
   /** Ordered from least to most privileged. */
   roles: readonly Role[];
   manageRelation: string;
   subjectTypes: readonly string[];
+  /** Default true: an actor may grant, change or remove only roles up to the highest role they hold. */
   roleCeiling?: boolean;
   /** Relations exposed through GET /can, in addition to this policy's roles and manage relation. */
   checkRelations?: readonly string[];
