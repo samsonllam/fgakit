@@ -57,6 +57,8 @@ export async function createDemoOpenFga(ownerId: string, bobId: string) {
     return {
       adapter: createOpenFgaAdapter(client, {
         ownerLock: createInProcessOwnerLock(), explanations: { authorizationModelId },
+        // Matches the OpenFGA settings in compose.yaml. Change both together.
+        listUsers: { deadlineDisabled: true, maxResults: 1000 },
       }),
       close: () => store.deleteStore(),
     };

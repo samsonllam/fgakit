@@ -1,6 +1,6 @@
 # Deploy the public demo
 
-Mini Drive runs as three containers on one Docker host: the app, a dedicated in-memory OpenFGA, and Caddy. Caddy is the only published service. It obtains and renews its own HTTPS certificate, rate-limits new sandboxes, and stops caches from storing sandbox responses. The demo uses synthetic data only. It needs no credentials, external identity provider or production OpenFGA store, and must never get any.
+Mini Drive runs as three containers on one Docker host: the app, a dedicated in-memory OpenFGA, and Caddy. OpenFGA takes its settings from `compose.yaml`, including the ListUsers limits that keep Mini Drive's access lists complete. Caddy is the only published service. It obtains and renews its own HTTPS certificate, rate-limits new sandboxes, and stops caches from storing sandbox responses. The demo uses synthetic data only. It needs no credentials, external identity provider or production OpenFGA store, and must never get any.
 
 ## Go live
 

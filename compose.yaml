@@ -4,6 +4,12 @@ services:
     command: run
     environment:
       OPENFGA_PLAYGROUND_ENABLED: "false"
+      # Mini Drive's adapter is told these ListUsers limits (src/openfga.ts), so its access lists are complete.
+      # A ListUsers deadline or a request timeout would end ListUsers early with a partial list and no error.
+      # The HTTP API's upstream timeout (5s by default) still bounds every request, failing with an error.
+      OPENFGA_LIST_USERS_DEADLINE: "0s"
+      OPENFGA_REQUEST_TIMEOUT: "0s"
+      OPENFGA_LIST_USERS_MAX_RESULTS: "1000"
     ports:
       - "127.0.0.1:${OPENFGA_PORT:-8080}:8080"
 

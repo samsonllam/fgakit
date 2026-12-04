@@ -28,7 +28,10 @@ export function createInProcessOwnerLock(): OwnerLock {
 
 type Options = {
   ownerLock?: OwnerLock;
-  /** Set only to match the server. Omit when that server can silently cut off at a deadline. */
+  /**
+   * Set only to match the server: no ListUsers deadline and no request timeout (either one silently
+   * truncates the list), and `maxResults` equal to its ListUsers max results. Omit otherwise.
+   */
   listUsers?: { deadlineDisabled: true; maxResults: number };
   /** Required to trace and check against the same immutable model. */
   explanations?: { authorizationModelId: string };
