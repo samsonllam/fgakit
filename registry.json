@@ -58,6 +58,27 @@
           "target": "@components/fgakit/fgakit.css"
         }
       ]
+    },
+    {
+      "name": "why-access",
+      "title": "Trace why a subject has access",
+      "type": "registry:component",
+      "dependencies": [
+        "@fgakit/core",
+        "@fgakit/react"
+      ],
+      "files": [
+        {
+          "path": "registry/why-access.tsx",
+          "type": "registry:file",
+          "target": "@components/fgakit/why-access.tsx"
+        },
+        {
+          "path": "registry/fgakit.css",
+          "type": "registry:file",
+          "target": "@components/fgakit/fgakit.css"
+        }
+      ]
     }
   ]
 }

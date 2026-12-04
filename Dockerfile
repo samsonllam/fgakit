@@ -6,6 +6,7 @@ COPY packages/core/package.json packages/core/package.json
 COPY packages/server/package.json packages/server/package.json
 COPY packages/openfga/package.json packages/openfga/package.json
 COPY packages/react/package.json packages/react/package.json
+COPY packages/spicedb/package.json packages/spicedb/package.json
 RUN npm ci
 COPY . .
 RUN npm run build

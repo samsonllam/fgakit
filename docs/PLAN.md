@@ -69,7 +69,7 @@ v0.1 開發 3 週、launch 1 週、觀察 4 週。第 8 週按成功指標決定
 
 靠 demo 打頭陣，集中喺 OpenFGA 社群，再一個禮拜內同步喺幾個平台 launch。
 
-- **Demo**：公開一個 mini Drive demo，可以一 click 切換身份睇權限點變；README 第一屏放 GIF
+- **Demo**：README 第一屏放 GIF，同埋提供 Docker Compose 一鍵試玩；公開託管暫緩
 - **社群**：CNCF Slack #openfga 同 OpenFGA GitHub discussions；問 maintainer 可唔可以收錄落官方 community 頁
 - **Launch 週**：Show HN、X、r/reactjs 同一個禮拜出
 - **內容**：build in public，每週 post 一次進度；寫兩篇文：「點樣喺 OpenFGA 上面做 Google Docs 式 share」、「ReBAC UI 嘅 5 個坑」

@@ -23,3 +23,13 @@
 .fgakit-notice { font-size: .78rem; color: var(--fgakit-muted, #525f54); }
 .fgakit-status { min-height: 1.6rem; margin: .6rem 0 0; }
 .fgakit-dialog [role="alert"] { color: var(--fgakit-danger, #8b2d27); }
+
+.fgakit-why {
+  margin-block: .75rem; padding: .75rem 1rem;
+  border: 1px solid var(--fgakit-border, #d0d5cd);
+  border-inline-start: .25rem solid var(--fgakit-accent, #234f3b);
+  overflow-wrap: anywhere;
+}
+.fgakit-why h4 { margin: 0; }
+.fgakit-why ol { margin: .55rem 0 0; padding-inline-start: 1.35rem; }
+.fgakit-why li + li { margin-block-start: .25rem; }

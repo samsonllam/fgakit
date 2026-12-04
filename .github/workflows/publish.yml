@@ -44,13 +44,10 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
-      - run: npm ci
+      - run: npm install --global npm@11.21.3
+      - run: npm ci --ignore-scripts
       - run: npm run build:packages && npm run build:registry
       - name: Verify tag and npm tarballs
         run: npm run verify:packages -- "$GITHUB_REF_NAME"
       - name: Publish packages in dependency order
-        shell: bash
-        run: |
-          for package in core server openfga react; do
-            npm publish --workspace "@fgakit/$package" --access public
-          done
+        run: node scripts/publish-packages.mjs "$GITHUB_REF_NAME"

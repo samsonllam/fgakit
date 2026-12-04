@@ -1,0 +1,32 @@
+{
+  "name": "@fgakit/spicedb",
+  "version": "0.2.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "SpiceDB adapter for fgakit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/samsonllam/fgakit.git",
+    "directory": "packages/spicedb"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@fgakit/core": "0.2.0",
+    "@authzed/authzed-node": "1.6.1"
+  }
+}

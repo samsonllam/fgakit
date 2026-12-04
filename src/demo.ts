@@ -4,14 +4,15 @@ import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { objectKey, subjectKey, subjectType, type Subject } from "@fgakit/core";
 import { createShareHandler } from "@fgakit/server";
-import { createDemoOpenFga, document, engineering, folder, roles, workspace } from "./openfga.ts";
+import { assistant, createDemoOpenFga, document, engineering, folder, roles, workspace } from "./openfga.ts";
 
 const people = {
   alice: { name: "Alice", email: "alice@example.test" },
   bob: { name: "Bob", email: "bob@example.test" },
+  agent: { name: "Brief Assistant", email: "brief-assistant@example.test" },
 };
 
-const policy = { manageRelation: "owner", roles: roles.map((relation) => ({ relation })), subjectTypes: ["user", "group#member"], checkRelations: ["can_read"] };
+const policy = { manageRelation: "owner", roles: roles.map((relation) => ({ relation })), subjectTypes: ["user", "group#member", "agent"], checkRelations: ["can_read"], explainRelations: roles };
 const studio = { ...workspace, name: "Studio" };
 const marketing = { ...folder, name: "Marketing" };
 const demoObjects = new Set([workspace, folder, document].map(objectKey));
@@ -35,18 +36,21 @@ export async function createDemo(origin: string) {
   try {
     const migrations = await getMigrations(auth.options);
     await migrations.runMigrations();
-    const [alice, bob] = await Promise.all([
+    const [alice, bob, agent] = await Promise.all([
       auth.api.signUpEmail({ body: { ...people.alice, password } }),
       auth.api.signUpEmail({ body: { ...people.bob, password } }),
+      auth.api.signUpEmail({ body: { ...people.agent, password } }),
     ]);
     const actorFor = async (request: Request) => {
       const session = await auth.api.getSession({ headers: request.headers });
-      return session ? { type: "user", id: session.user.id } : null;
+      if (!session) return null;
+      return session.user.id === agent.user.id ? assistant : { type: "user", id: session.user.id };
     };
     const subjects: Subject[] = [
       { type: "user", id: alice.user.id, name: "Alice" },
       { type: "user", id: bob.user.id, name: "Bob" },
       { ...engineering, name: "Engineering", memberCount: 1 },
+      { ...assistant, name: people.agent.name },
     ];
     const directory = new Map(subjects.map((subject) => [subjectKey(subject), subject]));
     const { adapter, close } = await createDemoOpenFga(alice.user.id, bob.user.id);
@@ -63,6 +67,13 @@ export async function createDemo(origin: string) {
           return subjects.filter((subject) =>
             types.includes(subjectType(subject)) && subject.name.toLowerCase().includes(query.toLowerCase()));
         },
+      },
+      async resolveExplanationObjects(refs) {
+        const named = [studio, marketing, { ...document, name: "Launch brief" }, { ...engineering, name: "Engineering" }];
+        return refs.flatMap((ref) => {
+          const name = named.find((entry) => objectKey(entry) === objectKey(ref))?.name;
+          return name ? [{ ...ref, name }] : [];
+        });
       },
       async inheritedFrom(object) {
         if (objectKey(object) === objectKey(document)) return [marketing, studio];
@@ -90,7 +101,7 @@ export async function createDemo(origin: string) {
         if (method === "POST" && pathname === "/api/demo/session") {
           const input = await request.json().catch(() => null);
           const as: unknown = input?.as;
-          if (as !== "alice" && as !== "bob") return send(400);
+          if (as !== "alice" && as !== "bob" && as !== "agent") return send(400);
           const response = await auth.api.signInEmail({
             body: { email: people[as].email, password },
             headers,

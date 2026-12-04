@@ -5,6 +5,7 @@ export const workspace = { type: "workspace", id: "studio" };
 export const folder = { type: "folder", id: "marketing" };
 export const document = { type: "doc", id: "brief" };
 export const engineering = { type: "group", id: "eng", relation: "member" };
+export const assistant = { type: "agent", id: "brief-assistant" };
 export const roles = ["viewer", "editor", "owner"] as const;
 
 const self = () => ({ this: {} });
@@ -13,12 +14,13 @@ const fromParent = (relation: string) => ({
   tupleToUserset: { tupleset: { relation: "parent" }, computedUserset: { relation } },
 });
 const direct = (type: string) => ({ directly_related_user_types: [{ type }] });
-const principals = { directly_related_user_types: [{ type: "user" }, { type: "group", relation: "member" }] };
+const principals = { directly_related_user_types: [{ type: "user" }, { type: "group", relation: "member" }, { type: "agent" }] };
 
 const model: WriteAuthorizationModelRequest = {
   schema_version: "1.1",
   type_definitions: [
     { type: "user" },
+    { type: "agent" },
     { type: "group", relations: { member: self() }, metadata: { relations: { member: direct("user") } } },
     ...([["workspace", null], ["folder", "workspace"], ["doc", "folder"]] as const).map(([type, parent]) => ({
       type,
@@ -52,7 +54,12 @@ export async function createDemoOpenFga(ownerId: string, bobId: string) {
       { user: `user:${bobId}`, relation: "member", object: "group:eng" },
     ]);
 
-    return { adapter: createOpenFgaAdapter(client, { ownerLock: createInProcessOwnerLock() }), close: () => store.deleteStore() };
+    return {
+      adapter: createOpenFgaAdapter(client, {
+        ownerLock: createInProcessOwnerLock(), explanations: { authorizationModelId },
+      }),
+      close: () => store.deleteStore(),
+    };
   } catch (error) {
     await store.deleteStore().catch(() => {});
     throw error;
