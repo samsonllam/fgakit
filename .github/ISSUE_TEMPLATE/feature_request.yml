@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a change or a new capability.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If you are not sure yet, start a [discussion](https://github.com/samsonllam/fgakit/discussions). "Anyone with the link" access and email invitations are deferred on purpose; please add your use case to a discussion.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: The behavior or API you have in mind, and how it should stay safe (who may do it, and what the server checks).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

@@ -29,7 +29,7 @@ function run(command, args, cwd) {
 }
 
 // The registry pins the released packages. Point the copies at local tarballs of the same version instead.
-const tarballs = Object.fromEntries(["core", "react", "server"].map((pkg) => {
+const tarballs = Object.fromEntries(["core", "react", "server", "openfga"].map((pkg) => {
   const [archive] = JSON.parse(execFileSync(npm, ["pack", "-w", `@fgakit/${pkg}`, "--pack-destination", work, "--json"],
     { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }));
   return [`@fgakit/${pkg}`, join(work, archive.filename)];
@@ -48,10 +48,34 @@ const registry = items.map((name) => {
   return file;
 });
 
-const page = `import { SharingCheck } from "@/components/sharing-check";
+// The README's server route and client component must compile against these packages as written.
+const readme = readFileSync("README.md", "utf8");
+const snippet = (language, marker) => {
+  const block = [...readme.matchAll(new RegExp("```" + language + "\\n([\\s\\S]*?)```", "g"))]
+    .map(([, code]) => code).find((code) => code.includes(marker));
+  assert.ok(block, `README has a ${language} block with ${marker}`);
+  return block;
+};
+const readmeRoute = snippet("ts", "createShareHandler");
+const readmeButton = snippet("tsx", "ShareButton");
+const users = `import type { Subject, SubjectRef } from "@fgakit/core";
+
+export async function getUser(request: Request): Promise<{ id: string } | null> {
+  return request.headers.has("x-user") ? { id: request.headers.get("x-user")! } : null;
+}
+export async function searchUsers(query: string): Promise<Subject[]> {
+  return [{ type: "user", id: "ada", name: "Ada" }].filter(({ name }) => name.includes(query));
+}
+export async function findUsers(refs: readonly SubjectRef[]): Promise<Subject[]> {
+  return refs.map((ref) => ({ ...ref, name: ref.id }));
+}
+`;
+
+const page = `import { ShareButton } from "@/components/share-button";
+import { SharingCheck } from "@/components/sharing-check";
 
 export default function Page() {
-  return <main className="p-8"><SharingCheck /></main>;
+  return <main className="grid gap-4 p-8"><SharingCheck /><ShareButton id="readme" title="README" /></main>;
 }
 `;
 
@@ -231,7 +255,12 @@ try {
     run(shadcn, ["init", "--template", "next", "--base", base, "--preset", "nova", "--name", base, "--yes", "--no-monorepo"], work);
     const app = join(work, base);
     run(shadcn, ["add", ...registry, "--yes", "--overwrite"], app);
-    run(npm, ["install", "--no-audit", "--no-fund", tarballs["@fgakit/server"]], app);
+    run(npm, ["install", "--no-audit", "--no-fund", tarballs["@fgakit/server"], tarballs["@fgakit/openfga"], "@openfga/sdk@0.9.8"], app);
+    mkdirSync(join(app, "app/api/share/[action]"), { recursive: true });
+    mkdirSync(join(app, "lib"), { recursive: true });
+    writeFileSync(join(app, "app/api/share/[action]/route.ts"), readmeRoute);
+    writeFileSync(join(app, "components/share-button.tsx"), readmeButton);
+    writeFileSync(join(app, "lib/users.ts"), users);
     for (const name of ["share-dialog", "access-list", "role-select", "subject-search", "subject-avatar", "why-access"]) {
       readFileSync(join(app, "components/fgakit", `${name}.tsx`), "utf8");
     }

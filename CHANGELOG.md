@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- **Change roles in place.** `POST /change` on the share handler replaces a direct role in one request, after checking the manage permission, the host's grant-target policy, and the role ceiling for both the current and the new role. Demoting the last owner returns `409 last_owner` with nothing changed. The OpenFGA and SpiceDB adapters implement the new optional `changeRole` atomically; other adapters get ordered grant and revoke calls that never leave the subject without access or restore a role it did not hold. `@fgakit/react` adds `client.changeRole` and `useChangeRole`.
+- **Registry components on your own shadcn primitives.** `share-dialog`, `access-list` and `why-access` now use your app's dialog, button, input, avatar, badge and native-select through `registryDependencies` and theme tokens, so they follow your theme in light and dark mode. They work on the Base UI and Radix bases and need no icon library. **Breaking:** the `fgakit.css` stylesheet and its `--fgakit-*` variables are gone; style the components with your theme or by editing them. The items install from `https://samsonllam.github.io/fgakit/r/<item>.json`, which always serves the latest release.
+- **A better share dialog.** Search as you type in an accessible combobox, a role picker on every direct grant, avatars with an optional `avatarUrl` on `Subject` and distinct treatments for groups and AI agents, and an optional Copy link button (`url`). `ShareDialog` gains `url`, `defaultRole` and `className`; `AccessList` gains `roles`, `onRoleChange` and `className`. **Breaking:** `SubjectSearch` is now a combobox with a `selected` prop instead of a search button and a select.
+- `@fgakit/react` hooks keep their previous data while they refresh, and 401 and 403 errors have readable messages.
+- Mini Drive moves to Tailwind CSS v4 and shadcn, uses the registry components the way an app would, and has dark mode, a GitHub link and an install hint. A production Compose overlay puts it behind Caddy with automatic HTTPS and rate limits; see [Deploy the public demo](docs/DEPLOYING-DEMO.md).
+- Not supported yet, on purpose: "anyone with the link" access and email invitations for people without an account. See the [integration guide](docs/INTEGRATION.md#not-supported-yet).
+
 ## 0.2.0
 
 - Explain OpenFGA access through direct grants, group membership, and inherited roles with the `why-access` shadcn component and the server's opt-in `/explain` route.
