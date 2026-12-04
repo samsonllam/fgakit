@@ -1,14 +1,21 @@
 "use client";
 
-import { useId, useState } from "react";
-import { objectKey, subjectKey, type AccessGrant, type ObjectRef, type Role } from "@fgakit/core";
-import { Can, createShareClient, ShareProvider, useAccess } from "@fgakit/react";
-import { AccessList } from "../registry/access-list";
-import { ShareDialog } from "../registry/share-dialog";
-import { WhyAccess } from "../registry/why-access";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { BuildingIcon, FileTextIcon, FolderIcon, LockIcon, RotateCcwIcon } from "lucide-react";
+import { objectKey, subjectKey, type AccessGrant, type ObjectRef, type Role, type Subject } from "@fgakit/core";
+import { createShareClient, ShareProvider, useAccess, useCan } from "@fgakit/react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { AccessList } from "@/components/fgakit/access-list";
+import { ShareDialog } from "@/components/fgakit/share-dialog";
+import { SubjectAvatar } from "@/components/fgakit/subject-avatar";
+import { WhyAccess } from "@/components/fgakit/why-access";
+import { ThemeToggle } from "./theme-toggle";
 
 type Person = "alice" | "bob" | "agent";
 type View = { person: Person; content: string | null };
+type Resource = ObjectRef & { name: string };
+const repository = "https://github.com/samsonllam/fgakit";
 const client = createShareClient({ basePath: "/api/demo" });
 const studio = { type: "workspace", id: "studio", name: "Studio" };
 const marketing = { type: "folder", id: "marketing", name: "Marketing" };
@@ -16,6 +23,11 @@ const brief = { type: "doc", id: "brief", name: "Launch brief" };
 const resources = [studio, marketing, brief];
 const roles: Role[] = [
   { relation: "viewer", label: "Viewer" }, { relation: "editor", label: "Editor" }, { relation: "owner", label: "Owner" },
+];
+const identities: { person: Person; subject: Subject }[] = [
+  { person: "alice", subject: { type: "user", id: "alice", name: "Alice" } },
+  { person: "bob", subject: { type: "user", id: "bob", name: "Bob" } },
+  { person: "agent", subject: { type: "agent", id: "brief-assistant", name: "Brief Assistant" } },
 ];
 
 async function readDocument() {
@@ -25,66 +37,104 @@ async function readDocument() {
   return (await response.json() as { content: string }).content;
 }
 
-function DocumentAccess({ onManageSource }: { onManageSource: (object: ObjectRef) => void }) {
+function GitHubIcon() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden="true">
+    <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.82 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z" />
+  </svg>;
+}
+
+function Row({ icon, kind, title, action, children }: {
+  icon: ReactNode; kind: string; title: ReactNode; action?: ReactNode; children?: ReactNode;
+}) {
+  return <div className="rounded-xl border bg-card text-card-foreground">
+    <div className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4.5" aria-hidden="true">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-muted-foreground">{kind}</p>
+        {title}
+      </div>
+      {action}
+    </div>
+    {children}
+  </div>;
+}
+
+/** Re-check a permission after sharing changes without remounting, so focus can return to the button. */
+function useOwner(resource: Resource, revision: number) {
+  const { allowed, refresh } = useCan(resource, "owner");
+  useEffect(() => {
+    if (revision) refresh();
+  }, [revision, refresh]);
+  return allowed;
+}
+
+function ShareButton({ resource, revision, primary, onShare }: {
+  resource: Resource; revision: number; primary?: boolean; onShare: (resource: Resource) => void;
+}) {
+  return useOwner(resource, revision)
+    ? <Button type="button" variant={primary ? "default" : "outline"} size="sm" onClick={() => onShare(resource)}>
+      Share {resource.name}
+    </Button>
+    : null;
+}
+
+function DocumentAccess({ revision, onManageSource }: { revision: number; onManageSource: (object: ObjectRef) => void }) {
   const access = useAccess(brief);
   const panelId = useId();
   const [selected, setSelected] = useState<AccessGrant>();
+  const { refresh } = access;
+  useEffect(() => {
+    if (revision) refresh();
+  }, [revision, refresh]);
 
   function toggle(grant: AccessGrant) {
     setSelected((current) => current?.relation === grant.relation &&
       subjectKey(current.subject) === subjectKey(grant.subject) ? undefined : grant);
   }
 
-  return <section className="access" aria-labelledby="document-access">
-    <h3 id="document-access">Who can access Launch brief</h3>
-    {access.loading ? <p role="status">Loading access…</p> : null}
-    {access.error ? <p role="alert">{access.error.message}</p> : null}
-    {access.data ? <AccessList result={access.data} onManageSource={onManageSource}
-      explanation={{ onSelect: toggle, selected, panelId }} /> : null}
+  return <section className="grid gap-2 border-t p-3 sm:p-4" aria-labelledby="document-access">
+    <h3 id="document-access" className="text-sm font-medium">Who can access Launch brief</h3>
+    {access.data ? <AccessList result={access.data} roles={roles} onManageSource={onManageSource}
+      explanation={{ onSelect: toggle, selected, panelId }} />
+      : access.error ? <p role="alert" className="text-sm text-destructive">{access.error.message}</p>
+        : <p role="status" className="text-sm text-muted-foreground">Loading access…</p>}
     <div id={panelId}>
-      {selected && <WhyAccess object={brief} subject={selected.subject} relation={selected.relation} />}
+      {selected ? <WhyAccess object={brief} subject={selected.subject} relation={selected.relation} /> : null}
     </div>
   </section>;
 }
 
 function DriveView({ view, onDocumentChanged }: { view: View; onDocumentChanged: () => void }) {
-  const [sharing, setSharing] = useState<typeof brief | null>(null);
+  const [sharing, setSharing] = useState<Resource | null>(null);
   const [revision, setRevision] = useState(0);
   function manageSource(object: ObjectRef) {
     setSharing(resources.find((resource) => objectKey(resource) === objectKey(object)) ?? null);
   }
-  return <>
-    <div className="studio"><div><p className="eyebrow">WORKSPACE</p><strong>Studio</strong></div>
-      <Can key={revision} object={studio} relation="owner">
-        <button type="button" onClick={() => setSharing(studio)}>Share Studio</button>
-      </Can>
-    </div>
-    <div className="folder">
-      <div className="folder-row">
-        <div><p className="eyebrow">FOLDER</p><h2>Marketing</h2></div>
-        <Can key={revision} object={marketing} relation="owner">
-          <button type="button" className="share" onClick={() => setSharing(marketing)}>Share Marketing</button>
-        </Can>
-      </div>
-      <div className="file-branch">
-        <section className="file" aria-labelledby="launch-brief">
-          <div className="file-heading"><div><p className="eyebrow">DOCUMENT IN MARKETING</p>
-            <h3 id="launch-brief">Launch brief</h3></div>
-            <Can key={revision} object={brief} relation="owner">
-              <button type="button" onClick={() => setSharing(brief)}>Share Launch brief</button>
-            </Can>
+  const owner = useOwner(brief, revision);
+  function share(resource: Resource) {
+    return <ShareButton resource={resource} revision={revision} primary={resource === marketing} onShare={setSharing} />;
+  }
+  return <div className="grid gap-3 p-3 sm:p-5">
+    <Row icon={<BuildingIcon />} kind="Workspace" title={<p className="font-medium">Studio</p>} action={share(studio)} />
+    <div className="grid gap-3 border-s-2 border-dashed ps-3 sm:ms-4 sm:ps-5">
+      <Row icon={<FolderIcon />} kind="Folder" title={<h2 className="font-medium">Marketing</h2>} action={share(marketing)} />
+      <div className="border-s-2 border-dashed ps-3 sm:ms-4 sm:ps-5">
+        <Row icon={<FileTextIcon />} kind="Document in Marketing" title={<h3 id="launch-brief" className="font-medium">Launch brief</h3>}
+          action={share(brief)}>
+          <div className="mx-3 mb-3 rounded-lg bg-muted/60 p-3 text-sm sm:mx-4 sm:mb-4">
+            {view.content ?? <span className="flex items-center gap-2 text-muted-foreground">
+              <LockIcon className="size-4 shrink-0" aria-hidden="true" />Locked. Share Marketing as Alice to give Bob access.
+            </span>}
           </div>
-          <p>{view.content ?? "Locked. Share Marketing as Alice to give Bob access."}</p>
-        </section>
-        <Can key={revision} object={brief} relation="owner">
-          <DocumentAccess onManageSource={manageSource} />
-        </Can>
+          {owner ? <DocumentAccess revision={revision} onManageSource={manageSource} /> : null}
+        </Row>
       </div>
     </div>
     {sharing ? <ShareDialog key={objectKey(sharing)} object={sharing} name={sharing.name} roles={roles}
+      url={new URL(`#${sharing.type}-${sharing.id}`, window.location.href).href}
       onClose={() => setSharing(null)} onManageSource={manageSource}
       onChange={() => { setRevision((value) => value + 1); onDocumentChanged(); }} /> : null}
-  </>;
+  </div>;
 }
 
 export default function MiniDrive() {
@@ -131,27 +181,58 @@ export default function MiniDrive() {
     }, () => setMessage("Could not refresh Launch brief. Select the same identity to retry."));
   }
 
-  return <main>
-    <header className="masthead">
-      <span className="wordmark">fgakit <span>/</span> Mini Drive</span>
-      <span className="badge">OpenFGA sandbox</span>
+  return <>
+    <header className="border-b">
+      <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+        <span className="flex size-7 items-center justify-center rounded-md bg-primary font-mono text-xs font-semibold text-primary-foreground" aria-hidden="true">fg</span>
+        <span className="font-semibold">fgakit <span className="font-normal text-muted-foreground">/ Mini Drive</span></span>
+        <nav aria-label="Project" className="ms-auto flex items-center gap-1">
+          <a href={repository} className="inline-flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted">
+            <GitHubIcon />GitHub
+          </a>
+          <ThemeToggle />
+        </nav>
+      </div>
     </header>
-    <div className="intro">
-      <p className="eyebrow">DEMO 01 · INHERITED ACCESS</p>
-      <h1>Share the folder.<br />Open the file.</h1>
-      <p>Start as Bob to see the locked file. Then switch to Alice, share Marketing with Bob as Viewer, and switch back to Bob.</p>
-    </div>
-    <section className="workspace" aria-label="Mini Drive" aria-busy={pending}>
-      <nav aria-label="Demo identity">
-        <span className="eyebrow">VIEW AS</span>
-        <button disabled={pending} aria-pressed={view?.person === "alice"} onClick={() => void switchTo("alice")}>Alice</button>
-        <button disabled={pending} aria-pressed={view?.person === "bob"} onClick={() => void switchTo("bob")}>Bob</button>
-        <button disabled={pending} aria-pressed={view?.person === "agent"} onClick={() => void switchTo("agent")}>Brief Assistant</button>
-        <button className="reset-demo" disabled={pending} onClick={() => void resetDemo()}>Reset demo</button>
-      </nav>
-      {view ? <ShareProvider client={client}><DriveView view={view} onDocumentChanged={refreshDocument} /></ShareProvider>
-        : <p className="folder">Choose Alice, Bob or Brief Assistant to see what they can open.</p>}
-      <div className="status" role="status">{pending ? "Updating Mini Drive…" : message}</div>
-    </section>
-  </main>;
+    <main className="mx-auto grid max-w-5xl gap-8 px-4 pt-10 pb-16 sm:pt-14">
+      <section className="grid gap-5 lg:grid-cols-[1fr_minmax(0,26rem)] lg:items-end">
+        <div className="grid gap-4">
+          <Badge variant="outline">OpenFGA sandbox · synthetic data</Badge>
+          <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Share the folder. Open the file.</h1>
+          <p className="max-w-prose text-muted-foreground">
+            fgakit adds Google Docs-style sharing to React apps on OpenFGA or SpiceDB. Start as Bob to see the locked
+            file. Then switch to Alice, share Marketing with Bob as Viewer, and switch back to Bob.
+          </p>
+        </div>
+        <div className="grid gap-2 rounded-xl border bg-muted/40 p-4 text-sm">
+          <p className="font-medium">Add it to your shadcn app</p>
+          <pre className="rounded-lg bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"><code>{
+            "npx shadcn@latest add https://samsonllam.github.io/fgakit/r/share-dialog.json\nnpm install @fgakit/server @fgakit/openfga"
+          }</code></pre>
+          <a href={`${repository}#add-sharing-to-your-app`} className="font-medium underline underline-offset-4">Read the five-minute setup on GitHub</a>
+        </div>
+      </section>
+      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm" aria-label="Mini Drive" aria-busy={pending}>
+        <nav aria-label="Demo identity" className="flex flex-wrap items-center gap-2 border-b bg-muted/40 p-3 sm:px-5">
+          <span className="me-1 text-sm text-muted-foreground">View as</span>
+          {identities.map(({ person, subject }) => <Button key={person} type="button" size="sm"
+            variant={view?.person === person ? "default" : "outline"} disabled={pending}
+            aria-pressed={view?.person === person} onClick={() => void switchTo(person)}>
+            <SubjectAvatar subject={subject} className="size-5" />{subject.name}
+          </Button>)}
+          <Button type="button" variant="ghost" size="sm" className="ms-auto" disabled={pending} onClick={() => void resetDemo()}>
+            <RotateCcwIcon />Reset demo
+          </Button>
+        </nav>
+        {view ? <ShareProvider client={client}><DriveView view={view} onDocumentChanged={refreshDocument} /></ShareProvider>
+          : <p className="p-5 text-sm text-muted-foreground sm:p-8">Choose Alice, Bob or Brief Assistant to see what they can open.</p>}
+        <div className="min-h-9 border-t px-3 py-2 text-sm text-muted-foreground sm:px-5" role="status">{pending ? "Updating Mini Drive…" : message}</div>
+      </section>
+      <footer className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span>Each visitor gets a private sandbox for 30 minutes. Not for real data.</span>
+        <a href={repository} className="underline underline-offset-4">Source on GitHub</a>
+        <a href={`${repository}/blob/main/LICENSE`} className="underline underline-offset-4">MIT License</a>
+      </footer>
+    </main>
+  </>;
 }
