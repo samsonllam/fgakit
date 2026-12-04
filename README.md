@@ -10,7 +10,7 @@
 
 - **Share with people, groups and AI agents.** Search as you type, change roles in place, remove access, copy a link.
 - **See who has access and why.** Direct and inherited access in one list, and on OpenFGA, the path from group membership to the resource.
-- **Safe by default.** The browser only talks to your server. Every write is checked again there, nobody can hand out a role above their own, and the last owner cannot be removed or demoted.
+- **Safe by default.** The browser only talks to your server. Every write is checked again there, nobody can grant, change or remove a role above their own, and the last owner cannot be removed or demoted.
 - **Yours to change.** The components are copied into your project and use your shadcn primitives and theme, in light and dark mode. Keep your own authentication, user directory and authorization model.
 
 Try it on your machine in one command: `docker compose --profile demo up --build`, then open [http://127.0.0.1:3000](http://127.0.0.1:3000). See [Run Mini Drive](#run-mini-drive).
