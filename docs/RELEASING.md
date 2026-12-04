@@ -7,7 +7,7 @@ The app root is private. Publish only the four workspaces, in order: `@fgakit/co
 1. Set up the GitHub repository and make sure the npm user or organization owns the `@fgakit` scope. If the actual repository differs, update each workspace's `repository.url` before configuring trusted publishing.
 2. Review the release commit and run the complete check. Verify the package tarballs against the intended tag using `npm run verify:packages -- v0.1.0` after building. Do not publish until the intended tarballs are reviewed.
 3. Bootstrap new packages from an authorized local npm login with 2FA. npm must know the packages before it can attach trusted publishers. For each workspace in the above order, run `npm publish --workspace @fgakit/<name> --access public`. Do not trigger the tag workflow for versions already published during bootstrap.
-4. For each package, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the exact GitHub owner and repository, workflow filename `publish.yml`, and environment `npm`. Configure the matching GitHub environment and restrict who can create release tags. The workflow does not need a stored npm token. Document any environment sign-off required by the repository.
+4. When the next release is ready, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the exact GitHub owner and repository, workflow filename `publish.yml`, and environment `npm`. Configure the matching GitHub environment and restrict who can create release tags. npm requires a first successful publish within two days of creating each trust configuration. The workflow does not need a stored npm token. Document any environment sign-off required by the repository.
 
 ## Later releases
 

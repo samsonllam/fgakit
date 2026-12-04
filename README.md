@@ -30,7 +30,7 @@ Try sharing **Studio** with **Engineering** to see a group grant flow through th
 - **`@fgakit/react`** provides a share client, hooks, and `<Can>` for UI visibility or disabled states. Always enforce permissions again on the server.
 - **`@fgakit/core`** contains the shared types. The **shadcn registry** copies the ShareDialog and AccessList source into your project so you can style or change it.
 
-See [GitHub Releases](https://github.com/samsonllam/fgakit/releases) for versioned artifacts. The first npm publication is separate from the GitHub release. Build the packages from this checkout to try them now with `npm run build` and `npm run verify:packages`. Once published, install the packages with:
+Install the packages directly from npm. See [GitHub Releases](https://github.com/samsonllam/fgakit/releases) for versioned artifacts:
 
 ```sh
 npm install @fgakit/core @fgakit/server @fgakit/openfga @fgakit/react @openfga/sdk

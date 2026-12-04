@@ -65,10 +65,10 @@ Mutation input is `{ "object": "doc:brief", "subject": { "type": "group", "id": 
 In a shadcn-configured app, add a registry item by URL. Run `npm run dev` in this repository to try the local registry. For a public distribution, host the files in `public/r` on a static server and use its HTTPS URL.
 
 ```sh
-npx shadcn@latest add http://127.0.0.1:3000/r/share-dialog.json
+npx shadcn@latest add https://github.com/samsonllam/fgakit/releases/download/v0.1.0/share-dialog.json
 ```
 
-The registry declares npm dependencies, so use this installation command after the first npm release. Before it, copy the component files from [registry/](../registry/) and install the build tarballs locally. The registry component styles are ordinary CSS and can be customized through the `--fgakit-*` variables.
+The registry declares npm dependencies. The registry component styles are ordinary CSS and can be customized through the `--fgakit-*` variables.
 
 ```tsx
 "use client";
