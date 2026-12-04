@@ -15,13 +15,29 @@ async function pick(dialog: Locator, option: string, query = option) {
   await expect(search(dialog)).toHaveValue(query);
 }
 
-/** Write a README frame from the Chromium run when FGAKIT_DEMO_FRAMES is set. */
-async function frame(page: Page, name: string, focus?: Locator) {
+/** Write a captioned README frame from the Chromium run when FGAKIT_DEMO_FRAMES is set. */
+async function frame(page: Page, name: string, caption: string) {
   const dir = test.info().project.name === "chromium" && process.env.FGAKIT_DEMO_FRAMES;
   if (!dir) return;
-  if (focus) await focus.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  // Pad the page so every frame can scroll Mini Drive to the same place.
+  await page.evaluate(() => { document.body.style.paddingBottom = "100vh"; });
+  await page.locator('section[aria-label="Mini Drive"]').evaluate((element) => element.scrollIntoView({ block: "start" }));
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await page.evaluate((text) => {
+    const label = document.createElement("div");
+    label.id = "frame-caption";
+    label.textContent = text;
+    label.style.cssText = "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483647;" +
+      "padding:9px 16px;border-radius:999px;background:#0f172a;color:#fff;font:600 16px/1.3 system-ui,sans-serif;" +
+      "white-space:nowrap";
+    document.body.append(label);
+  }, caption);
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: `${dir}/${name}.png`, animations: "disabled", caret: "initial" });
+  await page.screenshot({ path: `${dir}/${name}.png` });
+  await page.evaluate(() => {
+    document.getElementById("frame-caption")?.remove();
+    document.body.style.paddingBottom = "";
+  });
 }
 
 async function scan(page: Page) {
@@ -37,7 +53,7 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
   await page.getByRole("button", { name: "Bob", exact: true }).click();
   await expect(page.getByText(locked)).toBeVisible();
   await expect(page.getByRole("button", { name: "Share Marketing" })).toHaveCount(0);
-  await frame(page, "01-locked", page.getByText(locked));
+  await frame(page, "01-locked", "Bob can’t open Launch brief yet");
 
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Marketing" }).click();
@@ -46,17 +62,17 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
   await search(dialog).fill("b");
   await expect(dialog.getByRole("option", { name: "Bob" })).toBeVisible();
   await expect(dialog.getByRole("option", { name: "Brief Assistant AI agent" })).toBeVisible();
-  await frame(page, "02-search");
+  await frame(page, "02-search", "Alice shares the Marketing folder: search as you type");
   await dialog.getByRole("option", { name: "Bob" }).click();
   await dialog.getByRole("combobox", { name: "Role for new access" }).selectOption("viewer");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByText("Shared with Bob.")).toBeVisible();
-  await frame(page, "03-shared");
+  await frame(page, "03-shared", "Bob gets Viewer access to the folder");
 
   await dialog.getByRole("combobox", { name: "Change Bob’s Viewer role" }).selectOption("editor");
   await expect(dialog.getByText("Bob is now Editor.")).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "Change Bob’s Editor role" })).toHaveValue("editor");
-  await frame(page, "04-role-changed");
+  await frame(page, "04-role-changed", "Change his role in place");
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   const bobRow = page.getByRole("region", { name: "Who can access Launch brief" }).getByRole("listitem")
@@ -66,11 +82,11 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
   await expect(page.getByRole("list", { name: "Access path 1" }).getByRole("listitem")).toHaveText([
     "editor granted on Marketing", "editor on Launch brief via parent",
   ]);
-  await frame(page, "05-why", page.getByRole("list", { name: "Access path 1" }));
+  await frame(page, "05-why", "Why can Bob edit the brief? Through Marketing");
 
   await page.getByRole("button", { name: "Bob", exact: true }).click();
   await expect(page.getByText(content)).toBeVisible();
-  await frame(page, "06-readable", page.getByText(content));
+  await frame(page, "06-readable", "Bob opens the brief");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
 
   await page.getByRole("button", { name: "Manage Marketing" }).click();
@@ -80,7 +96,7 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Bob", exact: true }).click();
   await expect(page.getByText(locked)).toBeVisible();
-  await frame(page, "07-revoked", page.getByText(locked));
+  await frame(page, "07-revoked", "Remove the folder grant and it locks again");
 });
 
 test("the last owner can be neither removed nor demoted", async ({ page }) => {
