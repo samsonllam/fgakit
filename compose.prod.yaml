@@ -1,0 +1,35 @@
+# Production overlay for the public Mini Drive demo: one HTTPS entry point, nothing else published.
+#   DEMO_DOMAIN=demo.example.com docker compose -f compose.yaml -f compose.prod.yaml --profile demo up -d --build
+# See docs/DEPLOYING-DEMO.md.
+services:
+  openfga:
+    ports: !reset []
+    restart: unless-stopped
+
+  demo:
+    environment:
+      DEMO_ORIGIN: "https://${DEMO_DOMAIN:?Set DEMO_DOMAIN to the public host name}"
+      DEMO_CAPACITY: "${DEMO_CAPACITY:-24}"
+    ports: !reset []
+    restart: unless-stopped
+
+  proxy:
+    profiles: [demo]
+    build: deploy/caddy
+    depends_on: [demo]
+    environment:
+      DEMO_DOMAIN: "${DEMO_DOMAIN:?Set DEMO_DOMAIN to the public host name}"
+      SANDBOX_RATE_LIMIT: "${SANDBOX_RATE_LIMIT:-10}"
+      SESSION_RATE_LIMIT: "${SESSION_RATE_LIMIT:-60}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

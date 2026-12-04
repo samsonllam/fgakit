@@ -5,8 +5,12 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// Verify a published release: GitHub release assets, the stable registry on GitHub Pages, and npm.
+//   npm run verify:public -- samsonllam/fgakit [https://demo-host]
 const [repo, host] = process.argv.slice(2);
 assert.match(repo ?? "", /^[\w.-]+\/[\w.-]+$/, "Pass the public GitHub owner/repo");
+const [owner, repoName] = repo.split("/");
+const pages = new URL(`https://${owner.toLowerCase()}.github.io/${repoName}/`);
 const origin = host ? new URL(host) : undefined;
 if (origin) assert.equal(origin.protocol, "https:");
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
@@ -26,8 +30,12 @@ async function asset(name) {
 }
 
 await Promise.all(items.map(async ({ name }) => {
-  const registry = await asset(`${name}.json`);
-  assert.equal((await registry.json()).name, name);
+  const registry = await (await asset(`${name}.json`)).json();
+  assert.equal(registry.name, name);
+  // The stable URL must serve exactly what the latest release attached.
+  const stable = await fetch(new URL(`r/${name}.json`, pages), { cache: "no-store" });
+  assert.equal(stable.status, 200, `Registry item ${name} must be on GitHub Pages`);
+  assert.deepEqual(await stable.json(), registry, `GitHub Pages serves a different ${name} than release v${version}`);
   if (origin) {
     const registry = await fetch(new URL(`/r/${name}.json`, origin));
     assert.equal(registry.status, 200, `Registry item ${name} must be public`);
@@ -52,7 +60,7 @@ try {
   execFileSync(process.execPath, ["--input-type=module", "-e",
     `for (const name of ${JSON.stringify(names)}) await import("@fgakit/" + name);`],
   { cwd: root, stdio: "inherit" });
-  console.log(`Public GitHub release, registry assets and npm packages verified at v${version}.`);
+  console.log(`Public GitHub release, the registry on ${pages.href}r/ and npm packages verified at v${version}.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
