@@ -14,7 +14,7 @@
     "build:packages": "tsc -b packages/core packages/server packages/openfga packages/react packages/spicedb",
     "build:registry": "shadcn build",
     "predev": "npm run build:packages && npm run build:registry",
-    "test:unit": "npm run build:packages && node --test test/share-handler.test.ts test/share-client.test.ts",
+    "test:unit": "npm run build:packages && node --test test/share-handler.test.ts test/share-client.test.ts test/role-change.test.ts",
     "test:integration": "npm run build:packages && node --test test/demo.test.ts test/openfga-explain.test.ts",
     "test:e2e": "playwright test",
     "verify:packages": "node scripts/verify-packages.mjs",

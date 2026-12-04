@@ -12,6 +12,14 @@ export type AuthzAdapter = {
   revoke(
     subject: SubjectRef, relation: string, object: ObjectRef, options: { preserveOwner: boolean },
   ): Promise<"revoked" | "last-owner">;
+  /**
+   * Optional. Atomically replace the subject's direct `from` role with `to`. With preserveOwner,
+   * refuse (and change nothing) when `from` is the last direct owner. Without this method the
+   * handler falls back to ordered grant and revoke calls with compensation.
+   */
+  changeRole?(
+    subject: SubjectRef, from: string, to: string, object: ObjectRef, options: { preserveOwner: boolean },
+  ): Promise<"changed" | "last-owner">;
   listDirectGrants?(object: ObjectRef): Promise<DirectGrant[]>;
   listSubjects?(object: ObjectRef, relation: string, types: readonly string[]):
     Promise<{ subjects: SubjectRef[]; incomplete: boolean }>;
@@ -117,6 +125,44 @@ async function listAccess(options: ShareHandlerOptions, scope: Scope, types: rea
   return send(200, result);
 }
 
+/** The owner relation is guarded against removing its last direct holder. */
+const ownerRelation = "owner";
+
+async function changeRole(adapter: AuthzAdapter, subject: SubjectRef, from: string, to: string, object: ObjectRef) {
+  const preserveOwner = from === ownerRelation;
+  if (adapter.changeRole) return adapter.changeRole(subject, from, to, object, { preserveOwner });
+
+  // Without an atomic adapter, never re-create a role the subject did not hold before this request.
+  if (adapter.listDirectGrants) {
+    const target = subjectKey(subject);
+    const holds = (await adapter.listDirectGrants(object))
+      .some((grant) => grant.relation === from && subjectKey(grant.subject) === target);
+    if (!holds) {
+      await adapter.grant(subject, to, object);
+      return "changed" as const;
+    }
+  }
+  if (preserveOwner) {
+    // The guarded revoke changes nothing when this is the last owner. Restore ownership if the grant fails.
+    if ((await adapter.revoke(subject, from, object, { preserveOwner })) === "last-owner") return "last-owner" as const;
+    try {
+      await adapter.grant(subject, to, object);
+    } catch (error) {
+      try {
+        await adapter.grant(subject, from, object);
+      } catch (restoreError) {
+        throw new AggregateError([error, restoreError], "Role change failed and the previous role was not restored");
+      }
+      throw error;
+    }
+    return "changed" as const;
+  }
+  // Grant first so a failed revoke leaves the subject with more access, never none.
+  await adapter.grant(subject, to, object);
+  await adapter.revoke(subject, from, object, { preserveOwner });
+  return "changed" as const;
+}
+
 export function createShareHandler(options: ShareHandlerOptions) {
   const { adapter, config, getActor, directory, allowGrantTarget } = options;
   const basePath = (options.basePath ?? "").replace(/\/$/, "");
@@ -125,7 +171,7 @@ export function createShareHandler(options: ShareHandlerOptions) {
     if (!url.pathname.startsWith(`${basePath}/`)) return send(404);
     const action = url.pathname.slice(basePath.length);
     const read = request.method === "GET" && ["/access", "/search", "/can", "/explain"].includes(action);
-    const write = request.method === "POST" && ["/grant", "/revoke"].includes(action);
+    const write = request.method === "POST" && ["/grant", "/revoke", "/change"].includes(action);
     if (!read && !write) return send(404);
 
     const actor = await getActor(request);
@@ -176,22 +222,42 @@ export function createShareHandler(options: ShareHandlerOptions) {
     }
 
     const subject = parseSubject(body?.subject);
+    if (!subject || !policy.subjectTypes.includes(subjectType(subject))) return send(400);
+
+    // By default an actor may only hand out or alter roles up to the highest role they hold.
+    const withinCeiling = async (roleIndex: number) => {
+      if (policy.roleCeiling === false) return true;
+      const checks = await Promise.all(roles.slice(roleIndex).map((role) =>
+        role === policy.manageRelation || adapter.check(actor, role, object),
+      ));
+      return checks.some(Boolean);
+    };
+
+    if (action === "/change") {
+      const from = body?.from;
+      const to = body?.to;
+      if (typeof from !== "string" || typeof to !== "string") return send(400);
+      const fromIndex = roles.indexOf(from);
+      const toIndex = roles.indexOf(to);
+      if (fromIndex < 0 || toIndex < 0) return send(400);
+      if (allowGrantTarget && !(await allowGrantTarget(subject, scope))) return send(403);
+      if (!(await withinCeiling(Math.max(fromIndex, toIndex)))) return send(403);
+      if (from === to) return send(204);
+      const result = await changeRole(adapter, subject, from, to, object);
+      return result === "last-owner" ? send(409, { error: "last_owner" }) : send(204);
+    }
+
     const relation = body?.relation;
-    if (!subject || typeof relation !== "string" || !policy.subjectTypes.includes(subjectType(subject))) return send(400);
+    if (typeof relation !== "string") return send(400);
     const roleIndex = roles.indexOf(relation);
     if (roleIndex < 0) return send(400);
     if (action === "/revoke") {
-      const result = await adapter.revoke(subject, relation, object, { preserveOwner: relation === "owner" });
+      const result = await adapter.revoke(subject, relation, object, { preserveOwner: relation === ownerRelation });
       return result === "last-owner" ? send(409, { error: "last_owner" }) : send(204);
     }
 
     if (allowGrantTarget && !(await allowGrantTarget(subject, scope))) return send(403);
-    if (policy.roleCeiling !== false) {
-      const checks = await Promise.all(roles.slice(roleIndex).map((role) =>
-        role === policy.manageRelation || adapter.check(actor, role, object),
-      ));
-      if (!checks.some(Boolean)) return send(403);
-    }
+    if (!(await withinCeiling(roleIndex))) return send(403);
 
     await adapter.grant(subject, relation, object);
     return send(204);

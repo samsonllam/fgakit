@@ -30,3 +30,24 @@ test("the client exposes the last-owner error for the UI", async () => {
   await assert.rejects(client.revoke({ object, subject: { type: "user", id: "alice" }, relation: "owner" }),
     (error: unknown) => error instanceof ShareError && error.status === 409 && error.code === "last_owner");
 });
+
+test("a role change is one request that sends only the subject reference", async () => {
+  const requests: Request[] = [];
+  const client = createShareClient({ fetcher: async (input, init) => {
+    requests.push(new Request(new URL(String(input), "https://app.test"), init));
+    return new Response(null, { status: 204 });
+  } });
+  const subject = { type: "group", id: "eng", relation: "member", name: "Engineering", avatarUrl: "/eng.png" };
+  await client.changeRole({ object, subject, from: "viewer", to: "editor" });
+  assert.equal(requests.length, 1);
+  assert.equal(new URL(requests[0].url).pathname, "/api/share/change");
+  assert.deepEqual(await requests[0].json(), {
+    object: "folder:marketing", subject: { type: "group", id: "eng", relation: "member" }, from: "viewer", to: "editor",
+  });
+});
+
+test("a denied change reports a readable error", async () => {
+  const client = createShareClient({ fetcher: async () => new Response(null, { status: 403 }) });
+  await assert.rejects(client.changeRole({ object, subject: { type: "user", id: "bob" }, from: "viewer", to: "owner" }),
+    (error: unknown) => error instanceof ShareError && error.status === 403 && /permission/.test(error.message));
+});
