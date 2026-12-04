@@ -1,14 +1,29 @@
 "use client";
 
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { objectKey, subjectKey, type AccessExplanation, type AccessResult, type GrantInput, type ObjectRef, type Subject, type SubjectRef } from "@fgakit/core";
+import {
+  objectKey, subjectKey,
+  type AccessExplanation, type AccessResult, type GrantInput, type ObjectRef, type RoleChangeInput, type Subject, type SubjectRef,
+} from "@fgakit/core";
+
+/** Send only the reference, not display fields such as names or avatars. */
+function ref({ type, id, relation }: SubjectRef): SubjectRef {
+  return relation ? { type, id, relation } : { type, id };
+}
+
+function errorMessage(status: number, code?: string) {
+  if (code === "last_owner") return "Keep at least one owner.";
+  if (status === 401) return "Sign in again to manage sharing.";
+  if (status === 403) return "You don’t have permission to make this change.";
+  return `Sharing request failed (${status}).`;
+}
 
 export class ShareError extends Error {
   readonly status: number;
   readonly code?: string;
 
   constructor(status: number, code?: string) {
-    super(code === "last_owner" ? "Keep at least one owner." : `Sharing request failed (${status}).`);
+    super(errorMessage(status, code));
     this.name = "ShareError";
     this.status = status;
     this.code = code;
@@ -36,11 +51,14 @@ export function createShareClient({
     return request<T>(`${path}?${query}`, { signal });
   }
 
-  function mutate(path: string, { object, subject, relation }: GrantInput) {
+  function post(path: string, body: object) {
     return request<void>(path, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ object: objectKey(object), subject, relation }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
+  }
+
+  function mutate(path: string, { object, subject, relation }: GrantInput) {
+    return post(path, { object: objectKey(object), subject: ref(subject), relation });
   }
 
   return {
@@ -52,6 +70,9 @@ export function createShareClient({
       get<{ subjects: Subject[] }>("search", object, { q: query }, signal),
     grant: (input: GrantInput) => mutate("grant", input),
     revoke: (input: GrantInput) => mutate("revoke", input),
+    /** Replace a direct role in one server request. Rejects with code `last_owner` when that would remove the last owner. */
+    changeRole: ({ object, subject, from, to }: RoleChangeInput) =>
+      post("change", { object: objectKey(object), subject: ref(subject), from, to }),
   };
 }
 
@@ -126,6 +147,10 @@ export function useGrant() {
 
 export function useRevoke() {
   return useShareClient().revoke;
+}
+
+export function useChangeRole() {
+  return useShareClient().changeRole;
 }
 
 export function Can({ object, relation, children, fallback = null }: {

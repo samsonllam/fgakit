@@ -59,6 +59,24 @@ export function createOpenFgaAdapter(client: OpenFgaClient, options: Options = {
     return "revoked" as const;
   }
 
+  /** Read under the owner lock whether the subject owns directly and whether another unconditional owner remains. */
+  async function owners(subject: SubjectRef, relation: string, object: ObjectRef) {
+    const target = subjectKey(subject);
+    let ownsDirectly = false;
+    let anotherOwner = false;
+    for await (const { key } of read(object, relation)) {
+      if (key.user === target) ownsDirectly = true;
+      else if (!key.condition && parseSubjectKey(key.user)) anotherOwner = true;
+    }
+    return { ownsDirectly, anotherOwner };
+  }
+
+  function guarded<T>(object: ObjectRef, work: () => Promise<T>) {
+    const { ownerLock } = options;
+    if (!ownerLock) throw new Error("Owner revocation requires a shared owner lock");
+    return ownerLock(object, work);
+  }
+
   return {
     ...(modelId ? { explain: createExplain(client, modelId) } : {}),
     async check(subject: SubjectRef, relation: string, object: ObjectRef) {
@@ -72,19 +90,28 @@ export function createOpenFgaAdapter(client: OpenFgaClient, options: Options = {
     },
     async revoke(subject: SubjectRef, relation: string, object: ObjectRef, { preserveOwner }: { preserveOwner: boolean }) {
       if (!preserveOwner && relation !== "owner") return remove(subject, relation, object);
-      const { ownerLock } = options;
-      if (!ownerLock) throw new Error("Owner revocation requires a shared owner lock");
-      return ownerLock(object, async () => {
-        const target = subjectKey(subject);
-        let ownsDirectly = false;
-        let anotherOwner = false;
-        for await (const { key } of read(object, relation)) {
-          if (key.user === target) ownsDirectly = true;
-          else if (!key.condition && parseSubjectKey(key.user)) anotherOwner = true;
-        }
+      return guarded(object, async () => {
+        const { ownsDirectly, anotherOwner } = await owners(subject, relation, object);
         if (!ownsDirectly) return "revoked";
         if (!anotherOwner) return "last-owner";
         return remove(subject, relation, object);
+      });
+    },
+    /** Writes the new tuple and deletes the old one in a single OpenFGA transaction. */
+    async changeRole(subject: SubjectRef, from: string, to: string, object: ObjectRef, { preserveOwner }: { preserveOwner: boolean }) {
+      const swap = async () => {
+        await client.write({ writes: [tuple(subject, to, object)], deletes: [tuple(subject, from, object)] }, { ...modelOptions,
+          conflict: {
+            onDuplicateWrites: ClientWriteRequestOnDuplicateWrites.Ignore,
+            onMissingDeletes: ClientWriteRequestOnMissingDeletes.Ignore,
+          },
+        });
+        return "changed" as const;
+      };
+      if (!preserveOwner && from !== "owner") return swap();
+      return guarded(object, async () => {
+        const { ownsDirectly, anotherOwner } = await owners(subject, from, object);
+        return ownsDirectly && !anotherOwner ? "last-owner" as const : swap();
       });
     },
     async listDirectGrants(object: ObjectRef) {

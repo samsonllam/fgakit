@@ -173,3 +173,39 @@ test("an AI agent receives and loses document access through the same sharing AP
   assert.equal((await request("revoke", { cookie: alice, body: access })).status, 204);
   assert.equal((await request("document", { cookie: agent })).status, 403);
 });
+
+test("Alice changes Bob's folder role in place on OpenFGA, and the last owner cannot be demoted", async (t) => {
+  const { request, signIn, subject, grants } = await openDemo(t);
+  const [alice, bob] = await Promise.all([signIn("alice"), signIn("bob")]);
+  const bobRef = await subject("Bob", alice);
+  const aliceRef = await subject("Alice", alice);
+  const direct = async (object: string, name: string) => (await grants(object, alice)).grants
+    .filter((row) => row.source === "direct" && row.subject.name === name).map((row) => row.relation).sort();
+
+  assert.equal((await request("grant", { cookie: alice, body: { object: folder, subject: bobRef, relation: "viewer" } })).status, 204);
+  assert.equal((await request("change", { cookie: alice, body: { object: folder, subject: bobRef, from: "viewer", to: "editor" } })).status, 204);
+  assert.deepEqual(await direct(folder, "Bob"), ["editor"]);
+  assert.equal((await request("document", { cookie: bob })).status, 200);
+  assert.equal((await request("change", { cookie: bob, body: { object: folder, subject: bobRef, from: "editor", to: "owner" } })).status, 403);
+  assert.equal((await request("change", {
+    cookie: alice, body: { object: folder, subject: bobRef, from: "editor", to: "viewer" }, origin: "https://other.test",
+  })).status, 403);
+  assert.deepEqual(await direct(folder, "Bob"), ["editor"]);
+
+  const demoteAlice = { object: workspace, subject: aliceRef, from: "owner", to: "viewer" };
+  const refused = await request("change", { cookie: alice, body: demoteAlice });
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: "last_owner" });
+  assert.deepEqual(await direct(workspace, "Alice"), ["owner"]);
+
+  assert.equal((await request("grant", { cookie: alice, body: { object: workspace, subject: bobRef, relation: "owner" } })).status, 204);
+  const results = await Promise.all([
+    request("change", { cookie: alice, body: demoteAlice }),
+    request("change", { cookie: bob, body: { object: workspace, subject: bobRef, from: "owner", to: "viewer" } }),
+  ]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [204, 409]);
+  const owner = results[0].status === 204 ? bob : alice;
+  const { grants: rows } = await grants(workspace, owner);
+  assert.equal(rows.filter(({ relation, source }) => relation === "owner" && source === "direct").length, 1);
+  assert.equal(rows.filter(({ relation, source }) => relation === "viewer" && source === "direct").length, 1);
+});
