@@ -224,7 +224,8 @@ export function createShareHandler(options: ShareHandlerOptions) {
     const subject = parseSubject(body?.subject);
     if (!subject || !policy.subjectTypes.includes(subjectType(subject))) return send(400);
 
-    // By default an actor may only hand out or alter roles up to the highest role they hold.
+    // By default an actor may only hand out, alter or remove roles up to the highest role they hold.
+    // Checks are effective, so inherited roles count, and removing your own direct grant passes.
     const withinCeiling = async (roleIndex: number) => {
       if (policy.roleCeiling === false) return true;
       const checks = await Promise.all(roles.slice(roleIndex).map((role) =>
@@ -252,6 +253,7 @@ export function createShareHandler(options: ShareHandlerOptions) {
     const roleIndex = roles.indexOf(relation);
     if (roleIndex < 0) return send(400);
     if (action === "/revoke") {
+      if (!(await withinCeiling(roleIndex))) return send(403);
       const result = await adapter.revoke(subject, relation, object, { preserveOwner: relation === ownerRelation });
       return result === "last-owner" ? send(409, { error: "last_owner" }) : send(204);
     }

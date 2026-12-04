@@ -50,9 +50,11 @@ Serve the route same-origin. Verify the origin or another CSRF token before hand
 | GET | `/explain?object=doc:brief&subject=user:bob&relation=viewer` | Management-only and opt-in. Returns `{ allowed, paths, incomplete }`. |
 | POST | `/grant` | Management-only. Checks the role ceiling by default, then writes a direct tuple. |
 | POST | `/change` | Management-only. Replaces one direct role with another for the same subject. |
-| POST | `/revoke` | Management-only. Deletes only the addressed direct tuple, never an inherited grant. |
+| POST | `/revoke` | Management-only. Checks the role ceiling by default, then deletes only the addressed direct tuple, never an inherited grant. |
 
 Grant and revoke input is `{ "object": "doc:brief", "subject": { "type": "group", "id": "eng", "relation": "member" }, "relation": "viewer" }`. Change input is `{ "object": "doc:brief", "subject": { "type": "user", "id": "bob" }, "from": "viewer", "to": "editor" }`. Success is `204`. No session is `401`, invalid input is `400`, and a denied policy is `403`. Removing or demoting the last direct owner returns `409` with `{ "error": "last_owner" }` and changes nothing.
+
+The role ceiling applies to every write. By default an actor may grant, change or remove only roles up to the highest role they hold, checked against effective access, so roles inherited from a parent count. Where `manageRelation` is not the top role, as with `can_share` above, a manager who holds only `editor` can remove viewers and editors but gets `403` when removing an owner. Removing your own direct grant passes, because you hold that role. Revoke does not call `allowGrantTarget`, so access can always be removed from a subject your policy no longer accepts. Set `roleCeiling: false` on a resource policy to let anyone with the manage relation grant, change and remove every role; the last-owner guard still applies. The registry components do not know the actor's role, so they offer every action and show a refusal as an error.
 
 ### Change a role in place
 

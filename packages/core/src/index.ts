@@ -31,6 +31,7 @@ export type SharePolicy = {
   roles: readonly Role[];
   manageRelation: string;
   subjectTypes: readonly string[];
+  /** Default true: an actor may grant, change or remove only roles up to the highest role they hold. */
   roleCeiling?: boolean;
   /** Relations exposed through GET /can, in addition to this policy's roles and manage relation. */
   checkRelations?: readonly string[];
