@@ -1,0 +1,40 @@
+# Mini Drive behind HTTPS. Caddy obtains and renews the certificate for DEMO_DOMAIN by itself.
+{$DEMO_DOMAIN} {
+	encode zstd gzip
+
+	route {
+		# POST /api/demo/session without a sandbox cookie allocates a sandbox with its own OpenFGA store.
+		# With the cookie it only switches identity inside the visitor's sandbox. Limit both per client address.
+		rate_limit {
+			zone new_sandboxes {
+				match {
+					method POST
+					path /api/demo/session
+					not header Cookie *fgakit_demo=*
+				}
+				key {remote_host}
+				events {$SANDBOX_RATE_LIMIT:10}
+				window 10m
+			}
+			zone sessions {
+				match {
+					method POST
+					path /api/demo/session
+				}
+				key {remote_host}
+				events {$SESSION_RATE_LIMIT:60}
+				window 1m
+			}
+		}
+		reverse_proxy demo:3000
+	}
+
+	# Sandbox state belongs to one visitor. No cache may store it.
+	header /api/demo/* >Cache-Control "no-store"
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

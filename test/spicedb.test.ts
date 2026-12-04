@@ -108,3 +108,36 @@ test("SpiceDB does not report an unenumerable wildcard as a concrete subject", a
   assert.equal(await adapter.check(bob, "viewer", doc), true);
   assert.deepEqual(await adapter.listSubjects(doc, "viewer", ["user"]), { subjects: [], incomplete: true });
 });
+
+test("SpiceDB changes a role in one write and never demotes the last owner", async (t) => {
+  const { adapter, call, parent, alice, bob } = await setup(t);
+  const object = `folder:${parent.id}`;
+  const direct = async (subject: SubjectRef) => (await adapter.listDirectGrants(parent))
+    .filter((row) => row.subject.id === subject.id).map((row) => row.relation).sort();
+  const change = (actor: SubjectRef, subject: SubjectRef, from: string, to: string) =>
+    call(actor, "change", { object, subject, from, to });
+
+  assert.equal((await call(alice, "grant", { object, subject: bob, relation: "viewer" })).status, 204);
+  assert.equal((await change(bob, bob, "viewer", "owner")).status, 403);
+  assert.equal((await change(alice, bob, "viewer", "owner")).status, 204);
+  assert.deepEqual(await direct(bob), ["owner"]);
+
+  assert.equal((await change(alice, alice, "owner", "viewer")).status, 204);
+  assert.deepEqual(await direct(alice), ["viewer"]);
+  const last = await change(bob, bob, "owner", "viewer");
+  assert.equal(last.status, 409);
+  assert.deepEqual(await direct(bob), ["owner"]);
+
+  // An existing target relationship is kept as is while the old role is removed.
+  await adapter.grant(alice, "owner", parent);
+  await adapter.grant(bob, "viewer", parent);
+  assert.deepEqual(await direct(bob), ["owner", "viewer"]);
+  assert.equal((await change(alice, bob, "owner", "viewer")).status, 204);
+  assert.deepEqual(await direct(bob), ["viewer"]);
+  assert.deepEqual(await direct(alice), ["owner", "viewer"]);
+
+  await adapter.grant(bob, "owner", parent);
+  const results = await Promise.all([change(alice, alice, "owner", "viewer"), change(bob, bob, "owner", "viewer")]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [204, 409]);
+  assert.equal((await adapter.listDirectGrants(parent)).filter((row) => row.relation === "owner").length, 1);
+});

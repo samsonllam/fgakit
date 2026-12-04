@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in fgakit does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Use fake identities and IDs. Do not include credentials, personal data or production authorization models. For vulnerabilities, use [private reporting](https://github.com/samsonllam/fgakit/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: A small example, the request and response, or steps in Mini Drive.
+    validations:
+      required: true
+  - type: input
+    id: packages
+    attributes:
+      label: fgakit packages and versions
+      placeholder: "@fgakit/server 0.3.0, @fgakit/openfga 0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Node.js, engine (OpenFGA or SpiceDB) and its version, browser, React, and shadcn base if the UI is involved.
+      placeholder: "Node 22.18, OpenFGA 1.20.0, Chrome 142, React 19.3, shadcn base-nova"
+    validations:
+      required: true

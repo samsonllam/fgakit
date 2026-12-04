@@ -57,6 +57,10 @@ try {
   const registry = source("public/r/registry.json");
   for (const { name } of registry.items) {
     const item = source(`public/r/${name}.json`);
+    for (const dependency of item.dependencies ?? []) {
+      if (dependency.startsWith("@fgakit/")) assert.match(dependency, new RegExp(`^@fgakit/[a-z]+@\\^${version.replaceAll(".", "\\.")}$`),
+        `${name} must install the matching @fgakit packages`);
+    }
     for (const file of item.files) {
       assert.equal(file.content, readFileSync(file.path, "utf8"));
       assert.match(file.target, /^@components\/fgakit\//);
