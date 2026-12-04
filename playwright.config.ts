@@ -17,6 +17,7 @@ export default defineConfig({
   webServer: process.env.FGAKIT_E2E_ORIGIN ? undefined : {
     command: "npm run start -- --port 3100",
     url: baseURL,
-    env: { DEMO_ORIGIN: baseURL },
+    // Every test opens its own sandbox and they live for 30 minutes, so the suite needs more than the default 24.
+    env: { DEMO_ORIGIN: baseURL, DEMO_CAPACITY: "200" },
   },
 });
