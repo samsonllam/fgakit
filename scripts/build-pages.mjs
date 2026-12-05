@@ -14,9 +14,17 @@ assert.ok(out, "Pass an output directory");
 const items = JSON.parse(readFileSync("public/r/registry.json", "utf8")).items.map(({ name }) => name);
 const packages = new Set(items.flatMap((name) => JSON.parse(readFileSync(`public/r/${name}.json`, "utf8")).dependencies ?? [])
   .filter((spec) => spec.startsWith("@fgakit/")).map((spec) => spec.slice(0, spec.lastIndexOf("@"))));
+// npm takes a minute or two to serve a version after it is published, and this runs right after the publish
+// job. Wait up to five minutes before giving up.
+const deadline = Date.now() + 5 * 60_000;
 for (const name of packages) {
-  const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`);
-  assert.ok(response.ok, `${name}@${version} must be on npm before the registry points to it`);
+  const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`;
+  let found = (await fetch(url, { cache: "no-store" })).ok;
+  while (!found && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
+    found = (await fetch(url, { cache: "no-store" })).ok;
+  }
+  assert.ok(found, `${name}@${version} must be on npm before the registry points to it`);
 }
 
 // The preview's asset URLs are fixed at build time by its basePath, so it must be built for this site's path.
