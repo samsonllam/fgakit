@@ -92,7 +92,7 @@ npx shadcn@latest add https://samsonllam.github.io/fgakit/r/access-list.json
 npx shadcn@latest add https://samsonllam.github.io/fgakit/r/why-access.json
 ```
 
-To pin a version, add the JSON attached to that [GitHub release](https://github.com/samsonllam/fgakit/releases), for example `https://github.com/samsonllam/fgakit/releases/download/v0.3.0/share-dialog.json`. Each item installs the matching `@fgakit` packages and, through `registryDependencies`, your style's own `dialog`, `button`, `input`, `avatar`, `badge` and `native-select`. The files land in `components/fgakit/`.
+To pin a version, add the JSON attached to that [GitHub release](https://github.com/samsonllam/fgakit/releases), for example `https://github.com/samsonllam/fgakit/releases/download/v0.3.1/share-dialog.json`. Each item installs the matching `@fgakit` packages and, through `registryDependencies`, your style's own `dialog`, `button`, `input`, `avatar`, `badge` and `native-select`. The files land in `components/fgakit/`.
 
 The components have no stylesheet of their own. They use your primitives and theme tokens (`bg-popover`, `text-muted-foreground`, `bg-primary` and so on), so they follow your theme in light and dark mode. Icons are inline SVG, so no icon library is required. They use only primitive APIs shared by the Base UI and Radix bases. The registry install check (`npm run verify:registry`) adds them to fresh shadcn 4.24 apps on both bases, then type-checks, builds and exercises them. Roles use a native select for the same reason.
 

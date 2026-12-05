@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": { "start": "node app.mjs", "test": "node smoke.mjs" },
   "dependencies": {
-    "@fgakit/core": "0.3.0",
-    "@fgakit/server": "0.3.0",
-    "@fgakit/openfga": "0.3.0",
-    "@fgakit/react": "0.3.0",
+    "@fgakit/core": "0.3.1",
+    "@fgakit/server": "0.3.1",
+    "@fgakit/openfga": "0.3.1",
+    "@fgakit/react": "0.3.1",
     "@openfga/sdk": "0.9.8",
     "react": "19.3.1",
     "react-dom": "19.3.1"
