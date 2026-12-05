@@ -1,9 +1,9 @@
-// Assemble the GitHub Pages site for a release: the built registry under r/ and a root page that points to
-// the repository. Refuses to run unless the tag matches the version and the packages the registry installs
-// are already on npm.
+// Assemble the GitHub Pages site for a release: the built registry under r/, the browser preview of Mini Drive
+// under demo/ (npm run build:preview), and a root page that points to the repository. Refuses to run unless
+// the tag matches the version and the packages the registry installs are already on npm.
 //   node scripts/build-pages.mjs v0.3.0 _site
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [tag, out] = process.argv.slice(2);
@@ -19,10 +19,17 @@ for (const name of packages) {
   assert.ok(response.ok, `${name}@${version} must be on npm before the registry points to it`);
 }
 
+// The preview's asset URLs are fixed at build time by its basePath, so it must be built for this site's path.
+const preview = "preview/out/index.html";
+assert.ok(existsSync(preview), "Build the browser preview first: npm run build:preview");
+const site = `/${repository.split("/")[1]}/demo/`;
+assert.ok(readFileSync(preview, "utf8").includes(`${site}_next/`), `The browser preview must be built for ${site}`);
+
 const repo = `https://github.com/${repository}`;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync("public/r", join(out, "r"), { recursive: true });
+cpSync("preview/out", join(out, "demo"), { recursive: true });
 writeFileSync(join(out, ".nojekyll"), "");
 writeFileSync(join(out, "index.html"), `<!doctype html>
 <html lang="en">
@@ -35,8 +42,9 @@ writeFileSync(join(out, "index.html"), `<!doctype html>
 </head>
 <body>
 <p>fgakit ${version} lives on <a href="${repo}">GitHub</a>. This site serves its shadcn registry, for example
-<code>npx shadcn@latest add https://samsonllam.github.io/fgakit/r/share-dialog.json</code>.</p>
+<code>npx shadcn@latest add https://samsonllam.github.io/fgakit/r/share-dialog.json</code>, and a
+<a href="demo/">browser preview</a> of the Mini Drive demo.</p>
 </body>
 </html>
 `);
-console.log(`Assembled ${out} with ${items.length} registry items for ${tag}.`);
+console.log(`Assembled ${out} with ${items.length} registry items and the browser preview for ${tag}.`);

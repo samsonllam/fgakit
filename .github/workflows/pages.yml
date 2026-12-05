@@ -1,7 +1,8 @@
 name: Deploy registry to GitHub Pages
 
 # Serves the shadcn registry built from a release tag at https://samsonllam.github.io/fgakit/r/<item>.json,
-# so that URL always matches the latest released packages. The publish workflow calls this after the npm
+# so that URL always matches the latest released packages, and the browser preview of Mini Drive from the
+# same tag at https://samsonllam.github.io/fgakit/demo/. The publish workflow calls this after the npm
 # packages for the tag are live. To redeploy, run it by hand on a release tag: the github-pages
 # environment only accepts v* tags.
 on:
@@ -33,7 +34,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm run build:packages && npm run build:registry
+      - run: npm run build:packages && npm run build:registry && npm run build:preview
       - name: Assemble the site after checking the tag and its npm packages
         run: node scripts/build-pages.mjs "$GITHUB_REF_NAME" _site
       - uses: actions/upload-pages-artifact@v5
