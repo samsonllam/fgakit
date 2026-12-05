@@ -4,6 +4,8 @@ const baseURL = process.env.FGAKIT_E2E_ORIGIN ?? "http://127.0.0.1:3100";
 
 export default defineConfig({
   testDir: "./e2e",
+  // playwright.preview.config.ts runs the browser preview's own checks.
+  testIgnore: "preview.spec.ts",
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL, trace: "retain-on-failure" },

@@ -41,7 +41,8 @@ jobs:
           done
           docker compose logs spicedb
           exit 1
-      - run: npm run check
+      - name: Test, build the demo and its browser preview, and run both browser suites
+        run: npm run check
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

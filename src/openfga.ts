@@ -1,12 +1,6 @@
 import { OpenFgaClient, type WriteAuthorizationModelRequest } from "@openfga/sdk";
 import { createInProcessOwnerLock, createOpenFgaAdapter } from "@fgakit/openfga";
-
-export const workspace = { type: "workspace", id: "studio" };
-export const folder = { type: "folder", id: "marketing" };
-export const document = { type: "doc", id: "brief" };
-export const engineering = { type: "group", id: "eng", relation: "member" };
-export const assistant = { type: "agent", id: "brief-assistant" };
-export const roles = ["viewer", "editor", "owner"] as const;
+import { roles, seedTuples } from "./mini-drive.ts";
 
 const self = () => ({ this: {} });
 const computed = (relation: string) => ({ computedUserset: { relation } });
@@ -47,12 +41,7 @@ export async function createDemoOpenFga(ownerId: string, bobId: string) {
   try {
     const { authorization_model_id: authorizationModelId } = await store.writeAuthorizationModel(model);
     const client = new OpenFgaClient({ apiUrl, storeId, authorizationModelId });
-    await client.writeTuples([
-      { user: `user:${ownerId}`, relation: "owner", object: "workspace:studio" },
-      { user: "workspace:studio", relation: "parent", object: "folder:marketing" },
-      { user: "folder:marketing", relation: "parent", object: "doc:brief" },
-      { user: `user:${bobId}`, relation: "member", object: "group:eng" },
-    ]);
+    await client.writeTuples(seedTuples(ownerId, bobId));
 
     return {
       adapter: createOpenFgaAdapter(client, {

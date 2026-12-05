@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- **Try Mini Drive in your browser.** Each release now publishes a static browser preview of Mini Drive to GitHub Pages at https://samsonllam.github.io/fgakit/demo/. It uses the same page and registry components as the server demo and runs `@fgakit/server`'s real share handler in the page, so the manage permission, the role ceiling and the grant-target policy are checked by the released code. A small in-memory engine stands in for OpenFGA, including its atomic role change and owner-preserving revoke, and the page says so. Nothing leaves the tab. A new parity test runs the same scenarios against that engine and a real OpenFGA and requires identical answers. Run the server demo to see Mini Drive on OpenFGA.
+- The npm packages have no API changes and are published as 0.3.1 so that every version stays aligned. They are now compiled with TypeScript 7, and their JavaScript output is the same as 0.3.0. The preview reaches the in-page handler through `createShareClient`'s existing `fetcher` option, now described in the [integration guide](docs/INTEGRATION.md#add-the-react-ui).
+
 ## 0.3.0
 
 - **Change roles in place.** `POST /change` on the share handler replaces a direct role in one request, after checking the manage permission, the host's grant-target policy, and the role ceiling for both the current and the new role. Demoting the last owner returns `409 last_owner` with nothing changed. The OpenFGA and SpiceDB adapters implement the new optional `changeRole` atomically; other adapters get ordered grant and revoke calls that never leave the subject without access or restore a role it did not hold. `@fgakit/react` adds `client.changeRole` and `useChangeRole`.

@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Verify a published release: GitHub release assets, the stable registry on GitHub Pages, and npm.
+// Verify a published release: GitHub release assets, the stable registry and the browser preview on GitHub
+// Pages, and npm.
 //   npm run verify:public -- samsonllam/fgakit [https://demo-host]
 const [repo, host] = process.argv.slice(2);
 assert.match(repo ?? "", /^[\w.-]+\/[\w.-]+$/, "Pass the public GitHub owner/repo");
@@ -43,6 +44,17 @@ await Promise.all(items.map(async ({ name }) => {
   }
 }));
 
+// The browser preview must be the page at demo/, and its scripts must load from Pages.
+const preview = await fetch(new URL("demo/", pages), { cache: "no-store" });
+assert.equal(preview.status, 200, "The browser preview must be on GitHub Pages at demo/");
+const page = await preview.text();
+assert.match(page, /Browser preview\./, "GitHub Pages must serve the browser preview at demo/");
+const scripts = [...page.matchAll(/<script[^>]* src="([^"]+)"/g)].map(([, src]) => new URL(src, preview.url));
+assert.ok(scripts.length, "The browser preview must load its scripts");
+await Promise.all(scripts.map(async (src) => {
+  assert.equal((await fetch(src)).status, 200, `The browser preview cannot load ${src.pathname}`);
+}));
+
 await Promise.all(names.map(async (pkg) => {
   const response = await fetch(`https://registry.npmjs.org/@fgakit%2f${pkg}/${version}`);
   assert.ok(response.ok, `Cannot resolve @fgakit/${pkg}@${version}`);
@@ -60,7 +72,8 @@ try {
   execFileSync(process.execPath, ["--input-type=module", "-e",
     `for (const name of ${JSON.stringify(names)}) await import("@fgakit/" + name);`],
   { cwd: root, stdio: "inherit" });
-  console.log(`Public GitHub release, the registry on ${pages.href}r/ and npm packages verified at v${version}.`);
+  console.log(`Public GitHub release, the registry on ${pages.href}r/, the browser preview on ${pages.href}demo/ ` +
+    `and npm packages verified at v${version}.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

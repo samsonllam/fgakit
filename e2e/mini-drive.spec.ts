@@ -40,8 +40,13 @@ async function frame(page: Page, name: string, caption: string) {
   });
 }
 
+/** Desktop Chromium, for the server demo and the browser preview alike. */
+function chromium() {
+  return test.info().project.use.defaultBrowserType === "chromium";
+}
+
 async function scan(page: Page) {
-  if (test.info().project.name !== "chromium") return;
+  if (!chromium()) return;
   // Scan the settled UI, not a frame of the dialog's fade-in.
   await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -49,7 +54,7 @@ async function scan(page: Page) {
 }
 
 test("Alice shares a folder, changes the role in place, and revokes inherited access", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Bob", exact: true }).click();
   await expect(page.getByText(locked)).toBeVisible();
   await expect(page.getByRole("button", { name: "Share Marketing" })).toHaveCount(0);
@@ -104,7 +109,7 @@ test("Alice shares a folder, changes the role in place, and revokes inherited ac
 });
 
 test("the last owner can be neither removed nor demoted", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Studio" }).click();
   const dialog = page.getByRole("dialog", { name: "Share Studio" });
@@ -122,7 +127,7 @@ test("the last owner can be neither removed nor demoted", async ({ page }) => {
 });
 
 test("a role change keeps the row and its focus in place", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Marketing" }).click();
   const dialog = page.getByRole("dialog", { name: "Share Marketing" });
@@ -144,7 +149,7 @@ test("a role change keeps the row and its focus in place", async ({ page }) => {
 });
 
 test("the dialog is keyboard operable, restores focus, and fits the viewport", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   const trigger = page.getByRole("button", { name: "Share Marketing" });
   await trigger.focus();
@@ -178,7 +183,7 @@ test("the dialog is keyboard operable, restores focus, and fits the viewport", a
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
-  if (test.info().project.name === "chromium") {
+  if (chromium()) {
     await page.getByRole("button", { name: "Dark theme" }).click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await trigger.click();
@@ -190,7 +195,7 @@ test("the dialog is keyboard operable, restores focus, and fits the viewport", a
 test("visitors have independent sharing state and can reset their demo", async ({ page, browser, baseURL }) => {
   const visitor = await browser.newPage({ baseURL });
   try {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("button", { name: "Alice", exact: true }).click();
     await page.getByRole("button", { name: "Share Marketing" }).click();
     const dialog = page.getByRole("dialog", { name: "Share Marketing" });
@@ -199,7 +204,7 @@ test("visitors have independent sharing state and can reset their demo", async (
     await expect(dialog.getByText("Shared with Bob.")).toBeVisible();
     await dialog.getByRole("button", { name: "Close" }).click();
 
-    await visitor.goto("/");
+    await visitor.goto("./");
     await visitor.getByRole("button", { name: "Bob", exact: true }).click();
     await expect(visitor.getByText(locked)).toBeVisible();
 
@@ -215,7 +220,7 @@ test("visitors have independent sharing state and can reset their demo", async (
 });
 
 test("Alice can see why Bob has inherited access and share with an AI agent", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Studio" }).click();
   const studio = page.getByRole("dialog", { name: "Share Studio" });
@@ -254,7 +259,7 @@ test("Alice can see why Bob has inherited access and share with an AI agent", as
 test("the dialog copies the resource link", async ({ page, context, browserName }) => {
   test.skip(browserName !== "chromium", "Clipboard permissions are granted only in Chromium");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Alice", exact: true }).click();
   await page.getByRole("button", { name: "Share Marketing" }).click();
   const dialog = page.getByRole("dialog", { name: "Share Marketing" });
