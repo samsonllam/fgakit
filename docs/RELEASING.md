@@ -1,6 +1,6 @@
 # Release runbook
 
-The app root is private. Publish the workspaces in dependency order: `@fgakit/core`, `@fgakit/server`, `@fgakit/openfga`, `@fgakit/react`, then `@fgakit/spicedb`. The shadcn registry is static JSON, not an npm package. It is served from GitHub Pages at `https://samsonllam.github.io/fgakit/r/<item>.json` and attached to each GitHub release.
+The app root is private. Publish the workspaces in dependency order: `@fgakit/core`, `@fgakit/server`, `@fgakit/openfga`, `@fgakit/react`, then `@fgakit/spicedb`. The shadcn registry is static JSON, not an npm package. It is served from GitHub Pages at `https://samsonllam.github.io/fgakit/r/<item>.json` and attached to each GitHub release. The same Pages site serves the browser preview of Mini Drive at `https://samsonllam.github.io/fgakit/demo/`.
 
 ## Prepare and run the release
 
@@ -13,14 +13,14 @@ The app root is private. Publish the workspaces in dependency order: `@fgakit/co
 
 If a run partially publishes workspaces, confirm which packages reached npm and retry the same verified tag. Never change the contents for an existing npm version. Cut a new coordinated release if the intended contents must change.
 
-## The registry on GitHub Pages
+## The registry and the browser preview on GitHub Pages
 
-The `Deploy registry to GitHub Pages` workflow (`pages.yml`) runs after the publish job succeeds. It rebuilds the registry from the tag and refuses to deploy unless the tag matches the version and the `@fgakit` packages the registry installs are already on npm, so the Pages URL never points at unpublished packages. The site root sends visitors to this repository.
+The `Deploy registry to GitHub Pages` workflow (`pages.yml`) runs after the publish job succeeds. It rebuilds the registry from the tag and refuses to deploy unless the tag matches the version and the `@fgakit` packages the registry installs are already on npm, so the Pages URL never points at unpublished packages. It also builds the browser preview from the tag (`npm run build:preview`) and serves it under `demo/`, so the preview always shows the released code. The site root sends visitors to this repository.
 
 Pages must use GitHub Actions as its source, and the `github-pages` environment accepts deployments only from `v*` tags. To redeploy without a new release, run the workflow by hand and select the release tag as the ref.
 
 ## Verify the public entry points
 
-Run `npm run verify:public -- samsonllam/fgakit` to verify the GitHub release assets, that GitHub Pages serves exactly the registry attached to the release, and that the published npm packages install. Separately verify npm provenance for the OIDC-published packages. A maintainer's initial manual publication will not have GitHub Actions provenance.
+Run `npm run verify:public -- samsonllam/fgakit` to verify the GitHub release assets, that GitHub Pages serves exactly the registry attached to the release and serves the browser preview at `demo/` with its scripts, and that the published npm packages install. To click through the deployed preview with the browser suite, run `FGAKIT_PREVIEW_URL=https://samsonllam.github.io/fgakit/demo/ npx playwright test -c playwright.preview.config.ts --project=preview-chromium`. Separately verify npm provenance for the OIDC-published packages. A maintainer's initial manual publication will not have GitHub Actions provenance.
 
 If the [public demo](DEPLOYING-DEMO.md) is deployed, pass its HTTPS origin as an optional second argument to `verify:public` and run the browser suite against it one project at a time, for example `FGAKIT_E2E_ORIGIN=https://demo.example.com npx playwright test --project=chromium`.
