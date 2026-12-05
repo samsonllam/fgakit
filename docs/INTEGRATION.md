@@ -126,6 +126,8 @@ export function DocumentSharing() {
 }
 ```
 
+`createShareClient` also accepts `fetcher`, a function with the signature of `fetch`, for tests or hosts that answer the share routes another way. Mini Drive's browser preview passes one that runs the share handler in the page.
+
 Use `onManageSource` to navigate to the ancestor's sharing settings, and `onChange` to refresh lists elsewhere. `Can` accepts a render function if you want a disabled control rather than hiding it. Mount the provider under the current authenticated account and remount it on an identity switch. For custom UI, `useChangeRole` and `client.changeRole` call the `/change` route. While a hook refreshes, it keeps returning the previous data with `loading: true`, so lists stay in place.
 
 To show an explanation, render `<WhyAccess object={doc} subject={selectedSubject} relation="viewer" />` inside the provider after the user requests it. `useExplanation` and `client.explain` expose the same data for custom UI. See [Mini Drive](../app/page.tsx) for an access list that opens an explanation on demand.

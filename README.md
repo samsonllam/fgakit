@@ -8,6 +8,8 @@
 
 ![Mini Drive: Bob cannot open Launch brief. Alice searches for Bob and shares the Marketing folder, changes his role to Editor in place, sees why he can edit the brief, and removes the folder grant to lock it again.](docs/assets/mini-drive.gif)
 
+**[Try it in your browser](https://samsonllam.github.io/fgakit/demo/)** with nothing to install. The browser preview runs fgakit's real share handler in the page, but against a small in-memory engine that stands in for OpenFGA, and nothing you do leaves the tab. To see Mini Drive on a real OpenFGA, [run it on your machine](#run-mini-drive).
+
 - **Share with people, groups and AI agents.** Search as you type, change roles in place, remove access, copy a link.
 - **See who has access and why.** Direct and inherited access in one list, and on OpenFGA, the path from group membership to the resource.
 - **Safe by default.** The browser only talks to your server. Every write is checked again there, nobody can grant, change or remove a role above their own, and the last owner cannot be removed or demoted.
@@ -142,6 +144,8 @@ The registry URL always serves the latest release. To pin a version, use the JSO
 
 Mini Drive is a small demo of inherited access: a workspace, a folder and a document. Each browser session gets its own synthetic sandbox for 30 minutes. It is a teaching sandbox, not a production identity or tenancy example.
 
+These steps run it against OpenFGA. The [browser preview](https://samsonllam.github.io/fgakit/demo/) shows the same page and runs the same share handler, with a simulated engine in place of OpenFGA.
+
 With [Docker Compose](https://docs.docker.com/compose/) only:
 
 ```sh
@@ -174,7 +178,7 @@ npx playwright install chromium firefox webkit
 npm run check
 ```
 
-`npm run check` runs unit tests and live OpenFGA and SpiceDB tests, builds the app and registry, runs the browser suite in four browser profiles, and installs the packages in an independent consumer. Without Docker, use `npm run test:unit`. `npm run verify:registry` installs the registry items into fresh shadcn apps on the Base UI and Radix bases.
+`npm run check` runs unit tests and live OpenFGA and SpiceDB tests, builds the app, the registry and the browser preview, runs the browser suite against the app and the preview in four browser profiles each, and installs the packages in an independent consumer. Without Docker, use `npm run test:unit`. `npm run verify:registry` installs the registry items into fresh shadcn apps on the Base UI and Radix bases.
 
 See [Contributing](CONTRIBUTING.md), [what changed](CHANGELOG.md), [compatibility](docs/COMPATIBILITY.md) and the [release runbook](docs/RELEASING.md). Questions and ideas go to [Discussions](https://github.com/samsonllam/fgakit/discussions). Report vulnerabilities privately as described in the [security policy](SECURITY.md).
 
