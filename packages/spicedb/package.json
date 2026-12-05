@@ -1,6 +1,6 @@
 {
   "name": "@fgakit/spicedb",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "license": "MIT",
   "description": "SpiceDB adapter for fgakit",
@@ -26,7 +26,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@fgakit/core": "0.3.0",
+    "@fgakit/core": "0.3.1",
     "@authzed/authzed-node": "1.6.1"
   }
 }
