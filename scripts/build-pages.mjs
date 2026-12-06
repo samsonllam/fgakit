@@ -18,7 +18,7 @@ const packages = new Set(items.flatMap((name) => JSON.parse(readFileSync(`public
 // job. Wait up to five minutes before giving up.
 const deadline = Date.now() + 5 * 60_000;
 for (const name of packages) {
-  const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`;
+  const url = `https://registry.npmjs.org/${name.replaceAll("/", "%2f")}/${version}`;
   let found = (await fetch(url, { cache: "no-store" })).ok;
   while (!found && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 15_000));
