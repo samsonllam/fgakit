@@ -4,6 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/@fgakit/react?label=npm&color=0b7a50)](https://www.npmjs.com/package/@fgakit/react)
 [![CI](https://github.com/samsonllam/fgakit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samsonllam/fgakit/actions/workflows/ci.yml)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17564/badge)](https://www.bestpractices.dev/projects/17564)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![Mini Drive: Bob cannot open Launch brief. Alice searches for Bob and shares the Marketing folder, changes his role to Editor in place, sees why he can edit the brief, and removes the folder grant to lock it again.](docs/assets/mini-drive.gif)
