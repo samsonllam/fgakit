@@ -113,7 +113,7 @@ Launch 後 30 日睇三個數，全部過門檻先做 v0.2。以下門檻係建�
 
 | 項目 | 決定 |
 | --- | --- |
-| GitHub 帳號 | `samsonllam`（個人帳號，同 ODP、HE 嘅身份完全分開） |
+| GitHub 帳號 | `samsonllam` |
 | License | MIT：任何人都可以免費用、改、商用，只要保留版權聲明；作者唔負任何責任 |
 | 名 | fgakit（npm package、@fgakit scope、GitHub 名、fgakit.dev、fgakit.com 喺 2026-12-03 check 過都未被用） |
 
