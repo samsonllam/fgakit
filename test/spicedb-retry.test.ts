@@ -97,14 +97,14 @@ for (const [name, act, done] of [["removal", removeOwner, "revoked"], ["demotion
     assert.equal(alone.writes.length, 1);
   });
 
-  test(`SpiceDB owner ${name} is refused, not thrown, when three attempts conflict`, async () => {
+  test(`SpiceDB owner ${name} gives up with a conflict, not a throw or a last-owner refusal, after three conflicts`, async () => {
     for (const failures of [
       [serializationFailure, serializationFailure, serializationFailure],
       [preconditionFailed, preconditionFailed, preconditionFailed],
       [preconditionFailed, abortedWithoutReason, serializationFailure],
     ]) {
       const db = spicedb(owners("alice", "bob"), [...failures, serializationFailure]);
-      assert.equal(await act(db), "last-owner");
+      assert.equal(await act(db), "conflict");
       assert.equal(db.reads(), 3);
       assert.equal(db.writes.length, 3);
     }
@@ -135,9 +135,9 @@ test("SpiceDB keeps an existing target role through conflicts and still guards t
   assert.equal(await demoteOwner(gone), "changed");
   assert.deepEqual(gone.updates(), [2, 1, 2]);
 
-  // Finding the target there is not an attempt: the refusal still comes after three conflicts.
+  // Finding the target there is not an attempt: the adapter still gives up after three conflicts.
   const refused = spicedb(both(), [alreadyExists, serializationFailure, serializationFailure, serializationFailure]);
-  assert.equal(await demoteOwner(refused), "last-owner");
+  assert.equal(await demoteOwner(refused), "conflict");
   assert.deepEqual(refused.updates(), [2, 1, 1, 1]);
   assert.deepEqual(refused.required().slice(1), [kept, kept, kept]);
 
@@ -147,20 +147,24 @@ test("SpiceDB keeps an existing target role through conflicts and still guards t
   assert.equal(broken.writes.length, 2);
 });
 
-test("SpiceDB retries a conflicting role change that removes no owner, and throws after three conflicts", async () => {
+test("SpiceDB retries a conflicting role change that removes no owner, and gives up after three conflicts", async () => {
   const promote = (db: Db) => db.adapter.changeRole(alice, "viewer", "owner", folder, { preserveOwner: false });
   const once = spicedb(owners("bob"), [serializationFailure]);
   assert.equal(await promote(once), "changed");
   assert.equal(once.writes.length, 2);
 
-  // No owner was at risk, so "last-owner" would be the wrong answer.
   const always = spicedb(owners("bob"), [serializationFailure, serializationFailure, serializationFailure, serializationFailure]);
-  await assert.rejects(promote(always), { code: 10 });
+  assert.equal(await promote(always), "conflict");
   assert.equal(always.writes.length, 3);
   assert.equal(always.reads(), 0);
 
   // The same holds for an owner demotion of someone who is not an owner.
   const notOwner = spicedb(owners("bob"), [serializationFailure, serializationFailure, serializationFailure, serializationFailure]);
-  await assert.rejects(demoteOwner(notOwner), { code: 10 });
+  assert.equal(await demoteOwner(notOwner), "conflict");
   assert.equal(notOwner.writes.length, 3);
+
+  // An error that is not a conflict is still thrown at once.
+  const down = spicedb(owners("bob"), [unavailable, unavailable]);
+  await assert.rejects(promote(down), { code: 14 });
+  assert.equal(down.writes.length, 1);
 });
