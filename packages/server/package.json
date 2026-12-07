@@ -1,6 +1,6 @@
 {
   "name": "@fgakit/server",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "type": "module",
   "license": "MIT",
   "description": "Fetch API sharing handler",
@@ -26,6 +26,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@fgakit/core": "0.3.1"
+    "@fgakit/core": "0.4.0"
   }
 }

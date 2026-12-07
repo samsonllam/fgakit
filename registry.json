@@ -9,7 +9,7 @@
       "title": "Access list",
       "description": "Lists direct and inherited access with avatars, in-place role pickers, and links to where inherited access is granted.",
       "dependencies": [
-        "@fgakit/core@^0.3.1"
+        "@fgakit/core@^0.4.0"
       ],
       "registryDependencies": [
         "avatar",
@@ -41,8 +41,8 @@
       "title": "Share dialog",
       "description": "A Google Docs-style sharing dialog: search people, groups and AI agents as you type, grant, change and remove roles, and copy a link.",
       "dependencies": [
-        "@fgakit/core@^0.3.1",
-        "@fgakit/react@^0.3.1"
+        "@fgakit/core@^0.4.0",
+        "@fgakit/react@^0.4.0"
       ],
       "registryDependencies": [
         "avatar",
@@ -86,8 +86,8 @@
       "title": "Why access",
       "description": "Explains how a subject has access on OpenFGA, from group membership through inherited roles.",
       "dependencies": [
-        "@fgakit/core@^0.3.1",
-        "@fgakit/react@^0.3.1"
+        "@fgakit/core@^0.4.0",
+        "@fgakit/react@^0.4.0"
       ],
       "files": [
         {

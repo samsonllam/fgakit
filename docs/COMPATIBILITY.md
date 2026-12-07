@@ -1,4 +1,4 @@
-# v0.3 compatibility
+# v0.4 compatibility
 
 This is the tested matrix, not an exhaustive list of environments that might work.
 
