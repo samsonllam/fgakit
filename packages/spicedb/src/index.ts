@@ -6,9 +6,38 @@ type Client = Pick<ReturnType<typeof v1.NewClient>["promises"],
 type RoleMapping = { relation: string; permission: string };
 type RoleMappings = Readonly<Record<string, Readonly<Record<string, RoleMapping>>>>;
 const consistency = v1.Consistency.create({ requirement: { oneofKind: "fullyConsistent", fullyConsistent: true } });
-const grpc = { alreadyExists: 6, preconditionFailed: 9 };
+const grpc = { alreadyExists: 6, preconditionFailed: 9, aborted: 10 };
 const hasCode = (error: unknown, code: number) =>
   !!error && typeof error === "object" && "code" in error && error.code === code;
+
+/** The reason in the google.rpc.ErrorInfo that SpiceDB attaches to a gRPC error, if it attached one. */
+function errorReason(error: unknown) {
+  const metadata = error && typeof error === "object" && "metadata" in error ? error.metadata : null;
+  if (!metadata || typeof metadata !== "object" || !("get" in metadata) || typeof metadata.get !== "function") return undefined;
+  const details: unknown = metadata.get("grpc-status-details-bin");
+  for (const value of Array.isArray(details) ? details : []) {
+    // The status message comes first and can quote an object ID that looks like a reason, so match the reason
+    // only as the first field of the ErrorInfo: its type URL, then the tag and length of the value and the reason.
+    const reason = value instanceof Uint8Array && new TextDecoder("latin1").decode(value)
+      .match(/google\.rpc\.ErrorInfo\x12[^]{1,3}?\n[^](ERROR_REASON_[A-Z_]+)/);
+    if (reason) return reason[1];
+  }
+}
+
+/**
+ * Whether a write failed because of a concurrent one, having written nothing. Either a precondition no longer
+ * held, or SpiceDB answered ABORTED for a serialization failure it ran out of retries for, which can happen
+ * while the precondition still holds. Without a reason both codes count: MySQL's ABORTED has none, nor has the
+ * FAILED_PRECONDITION for a schema that changed during the write. The same codes with another reason, such as
+ * an unknown relation or a read-only datastore, are errors and not conflicts.
+ */
+function conflicted(error: unknown) {
+  const expected = hasCode(error, grpc.preconditionFailed) ? "ERROR_REASON_WRITE_OR_DELETE_PRECONDITION_FAILURE"
+    : hasCode(error, grpc.aborted) ? "ERROR_REASON_SERIALIZATION_FAILURE" : null;
+  if (!expected) return false;
+  const reason = errorReason(error);
+  return !reason || reason === expected;
+}
 
 function objectRef(object: ObjectRef) {
   return { objectType: object.type, objectId: object.id };
@@ -118,7 +147,7 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
         return "revoked" as const;
       }
 
-      for (let attempt = 0; ; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         const guard = await ownerGuard(subject, direct, object);
         if (!guard) return "revoked" as const;
         if (guard === "last-owner") return guard;
@@ -126,9 +155,11 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
           await remove([guard]);
           return "revoked" as const;
         } catch (error) {
-          if (attempt >= 2 || !hasCode(error, grpc.preconditionFailed)) throw error;
+          if (!conflicted(error)) throw error;
         }
       }
+      // Every attempt conflicted with a concurrent write. Refuse the removal; nothing was written.
+      return "last-owner" as const;
     },
     /** Creates the new relationship and deletes the old one in one SpiceDB write. */
     async changeRole(subject: SubjectRef, from: string, to: string, object: ObjectRef, { preserveOwner }: { preserveOwner: boolean }) {
@@ -137,7 +168,8 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
       const guarded = preserveOwner || fromRelation === writeName(object, "owner");
       const { CREATE, DELETE } = v1.RelationshipUpdate_Operation;
       let keepExisting = false;
-      for (let attempt = 0; ; attempt++) {
+      let conflicts = 0;
+      for (;;) {
         const guard = guarded ? await ownerGuard(subject, fromRelation, object) : null;
         if (guard === "last-owner") return guard;
         const preconditions = guard ? [guard] : [];
@@ -155,8 +187,14 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
             keepExisting = true;
             continue;
           }
-          if (attempt >= 2 || !hasCode(error, grpc.preconditionFailed)) throw error;
-          keepExisting = false;
+          if (!conflicted(error)) throw error;
+          if (++conflicts === 3) {
+            // Refuse an owner demotion that keeps conflicting with concurrent writes; nothing was written.
+            if (guard) return "last-owner" as const;
+            throw error;
+          }
+          // A failed precondition may mean the target relationship is gone, so try to create it again.
+          if (hasCode(error, grpc.preconditionFailed)) keepExisting = false;
         }
       }
     },
