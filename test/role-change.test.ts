@@ -18,9 +18,11 @@ type Options = {
   allowTarget?: boolean;
   listDirect?: boolean;
   atomic?: boolean;
+  /** The adapter gives up on every removal and atomic change, as after repeated write conflicts. */
+  conflict?: boolean;
 };
 
-function shareRecord({ actor = alice, owners = [alice], failGrant, failRevoke, allowTarget = true, listDirect, atomic }: Options = {}) {
+function shareRecord({ actor = alice, owners = [alice], failGrant, failRevoke, allowTarget = true, listDirect, atomic, conflict }: Options = {}) {
   const granted = new Set([
     "user:alice:can_share:record:summary",
     "user:bob:viewer:record:summary",
@@ -42,6 +44,7 @@ function shareRecord({ actor = alice, owners = [alice], failGrant, failRevoke, a
     async revoke(subject, relation, object, options) {
       calls.push(`revoke ${subject.id} ${relation}`);
       if (failRevoke) throw new Error("revoke failed");
+      if (conflict) return "conflict";
       const target = key(subject, relation, object);
       if (options.preserveOwner && granted.has(target) && ownerCount() === 1) return "last-owner";
       granted.delete(target);
@@ -58,6 +61,7 @@ function shareRecord({ actor = alice, owners = [alice], failGrant, failRevoke, a
     ...(atomic ? {
       async changeRole(subject: SubjectRef, from: string, to: string, object: ObjectRef, options: { preserveOwner: boolean }) {
         calls.push(`change ${subject.id} ${from} ${to}`);
+        if (conflict) return "conflict" as const;
         const old = key(subject, from, object);
         if (options.preserveOwner && granted.has(old) && ownerCount() === 1) return "last-owner" as const;
         granted.delete(old);
@@ -139,6 +143,28 @@ test("demoting the last owner is refused with nothing changed", async () => {
   assert.equal(response.status, 409);
   assert.deepEqual(await response.json(), { error: "last_owner" });
   assert.deepEqual(roles(alice), ["owner"]);
+});
+
+test("a role change the adapter gave up on is a conflict, not a last-owner refusal", async () => {
+  const atomic = shareRecord({ owners: [alice, carol], atomic: true, conflict: true });
+  const response = await atomic.change(alice, "owner", "viewer");
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "conflict" });
+  assert.deepEqual(atomic.roles(alice), ["owner"]);
+
+  // Without changeRole, an owner demotion stops at the guarded revoke, before any grant.
+  const ordered = shareRecord({ owners: [alice, carol], conflict: true });
+  const demotion = await ordered.change(alice, "owner", "viewer");
+  assert.equal(demotion.status, 409);
+  assert.deepEqual(await demotion.json(), { error: "conflict" });
+  assert.deepEqual(ordered.roles(alice), ["owner"]);
+  assert.deepEqual(ordered.calls, ["revoke alice owner"]);
+
+  // Other changes grant first, so the subject keeps both roles and the answer says the change is not done.
+  const promotion = await ordered.change(bob, "viewer", "editor");
+  assert.equal(promotion.status, 409);
+  assert.deepEqual(await promotion.json(), { error: "conflict" });
+  assert.deepEqual(ordered.roles(bob), ["viewer", "editor"]);
 });
 
 test("demoting one of two owners revokes ownership first, then grants the new role", async () => {

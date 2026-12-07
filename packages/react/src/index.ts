@@ -13,6 +13,7 @@ function ref({ type, id, relation }: SubjectRef): SubjectRef {
 
 function errorMessage(status: number, code?: string) {
   if (code === "last_owner") return "Keep at least one owner.";
+  if (code === "conflict") return "Access changed at the same time. Try again.";
   if (status === 401) return "Sign in again to manage sharing.";
   if (status === 403) return "You don’t have permission to make this change.";
   return `Sharing request failed (${status}).`;
@@ -70,7 +71,10 @@ export function createShareClient({
       get<{ subjects: Subject[] }>("search", object, { q: query }, signal),
     grant: (input: GrantInput) => mutate("grant", input),
     revoke: (input: GrantInput) => mutate("revoke", input),
-    /** Replace a direct role in one server request. Rejects with code `last_owner` when that would remove the last owner. */
+    /**
+     * Replace a direct role in one server request. Rejects with code `last_owner` when that would remove the last
+     * owner, or `conflict` when the change kept conflicting with others and can be sent again.
+     */
     changeRole: ({ object, subject, from, to }: RoleChangeInput) =>
       post("change", { object: objectKey(object), subject: ref(subject), from, to }),
   };

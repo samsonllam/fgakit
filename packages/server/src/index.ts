@@ -8,18 +8,22 @@ export type { ObjectRef, SubjectRef } from "@fgakit/core";
 export type AuthzAdapter = {
   check(subject: SubjectRef, relation: string, object: ObjectRef): Promise<boolean>;
   grant(subject: SubjectRef, relation: string, object: ObjectRef): Promise<void>;
-  /** Remove a direct tuple only. With preserveOwner, protect the last direct owner atomically. */
+  /**
+   * Remove a direct tuple only. With preserveOwner, protect the last direct owner atomically. Return
+   * "conflict" after giving up on a removal that kept conflicting with concurrent writes, with nothing changed.
+   */
   revoke(
     subject: SubjectRef, relation: string, object: ObjectRef, options: { preserveOwner: boolean },
-  ): Promise<"revoked" | "last-owner">;
+  ): Promise<"revoked" | "last-owner" | "conflict">;
   /**
    * Optional. Atomically replace the subject's direct `from` role with `to`. With preserveOwner,
-   * refuse (and change nothing) when `from` is the last direct owner. Without this method the
-   * handler falls back to ordered grant and revoke calls with compensation.
+   * refuse (and change nothing) when `from` is the last direct owner. Return "conflict" after giving up
+   * on a change that kept conflicting with concurrent writes, with nothing changed. Without this method
+   * the handler falls back to ordered grant and revoke calls with compensation.
    */
   changeRole?(
     subject: SubjectRef, from: string, to: string, object: ObjectRef, options: { preserveOwner: boolean },
-  ): Promise<"changed" | "last-owner">;
+  ): Promise<"changed" | "last-owner" | "conflict">;
   listDirectGrants?(object: ObjectRef): Promise<DirectGrant[]>;
   listSubjects?(object: ObjectRef, relation: string, types: readonly string[]):
     Promise<{ subjects: SubjectRef[]; incomplete: boolean }>;
@@ -127,6 +131,10 @@ async function listAccess(options: ShareHandlerOptions, scope: Scope, types: rea
 
 /** The owner relation is guarded against removing its last direct holder. */
 const ownerRelation = "owner";
+/** The error code sent with 409 when an adapter refuses a removal or a role change. */
+const refusals = { "last-owner": "last_owner", conflict: "conflict" } as const;
+/** Any other result counts as done, as it did before adapters could return "conflict". */
+const refused = (result: unknown): result is keyof typeof refusals => typeof result === "string" && Object.hasOwn(refusals, result);
 
 async function changeRole(adapter: AuthzAdapter, subject: SubjectRef, from: string, to: string, object: ObjectRef) {
   const preserveOwner = from === ownerRelation;
@@ -143,8 +151,9 @@ async function changeRole(adapter: AuthzAdapter, subject: SubjectRef, from: stri
     }
   }
   if (preserveOwner) {
-    // The guarded revoke changes nothing when this is the last owner. Restore ownership if the grant fails.
-    if ((await adapter.revoke(subject, from, object, { preserveOwner })) === "last-owner") return "last-owner" as const;
+    // The guarded revoke changes nothing when it refuses. Restore ownership if the grant fails.
+    const result = await adapter.revoke(subject, from, object, { preserveOwner });
+    if (refused(result)) return result;
     try {
       await adapter.grant(subject, to, object);
     } catch (error) {
@@ -159,8 +168,9 @@ async function changeRole(adapter: AuthzAdapter, subject: SubjectRef, from: stri
   }
   // Grant first so a failed revoke leaves the subject with more access, never none.
   await adapter.grant(subject, to, object);
-  await adapter.revoke(subject, from, object, { preserveOwner });
-  return "changed" as const;
+  // A revoke that refuses leaves the subject with both roles; say so instead of reporting the change as done.
+  const result = await adapter.revoke(subject, from, object, { preserveOwner });
+  return refused(result) ? result : "changed" as const;
 }
 
 export function createShareHandler(options: ShareHandlerOptions) {
@@ -245,7 +255,7 @@ export function createShareHandler(options: ShareHandlerOptions) {
       if (!(await withinCeiling(Math.max(fromIndex, toIndex)))) return send(403);
       if (from === to) return send(204);
       const result = await changeRole(adapter, subject, from, to, object);
-      return result === "last-owner" ? send(409, { error: "last_owner" }) : send(204);
+      return refused(result) ? send(409, { error: refusals[result] }) : send(204);
     }
 
     const relation = body?.relation;
@@ -255,7 +265,7 @@ export function createShareHandler(options: ShareHandlerOptions) {
     if (action === "/revoke") {
       if (!(await withinCeiling(roleIndex))) return send(403);
       const result = await adapter.revoke(subject, relation, object, { preserveOwner: relation === ownerRelation });
-      return result === "last-owner" ? send(409, { error: "last_owner" }) : send(204);
+      return refused(result) ? send(409, { error: refusals[result] }) : send(204);
     }
 
     if (allowGrantTarget && !(await allowGrantTarget(subject, scope))) return send(403);

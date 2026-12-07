@@ -158,8 +158,8 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
           if (!conflicted(error)) throw error;
         }
       }
-      // Every attempt conflicted with a concurrent write. Refuse the removal; nothing was written.
-      return "last-owner" as const;
+      // Every attempt conflicted with a concurrent write. Give up; nothing was written.
+      return "conflict" as const;
     },
     /** Creates the new relationship and deletes the old one in one SpiceDB write. */
     async changeRole(subject: SubjectRef, from: string, to: string, object: ObjectRef, { preserveOwner }: { preserveOwner: boolean }) {
@@ -188,11 +188,8 @@ export function createSpiceDbAdapter(client: Client, { roles = {} }: { roles?: R
             continue;
           }
           if (!conflicted(error)) throw error;
-          if (++conflicts === 3) {
-            // Refuse an owner demotion that keeps conflicting with concurrent writes; nothing was written.
-            if (guard) return "last-owner" as const;
-            throw error;
-          }
+          // Give up on a change that keeps conflicting with concurrent writes; nothing was written.
+          if (++conflicts === 3) return "conflict" as const;
           // A failed precondition may mean the target relationship is gone, so try to create it again.
           if (hasCode(error, grpc.preconditionFailed)) keepExisting = false;
         }

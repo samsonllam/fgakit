@@ -101,6 +101,39 @@ test("an unauthenticated request cannot create a grant", async () => {
   assert.equal(await carolHas("viewer"), false);
 });
 
+test("a removal the adapter gave up on is a conflict, not a last-owner refusal", async () => {
+  const handle = createShareHandler({
+    adapter: { check: async () => true, grant: async () => {}, revoke: async () => "conflict" as const },
+    config: { record: { manageRelation: "owner", roles: [{ relation: "viewer" }, { relation: "owner" }], subjectTypes: ["user"] } },
+    getActor: async () => alice,
+  });
+  const result = await handle(new Request("https://host.test/revoke", {
+    method: "POST", body: JSON.stringify({ object: "record:summary", subject: bob, relation: "owner" }),
+  }));
+  assert.equal(result.status, 409);
+  assert.deepEqual(await result.json(), { error: "conflict" });
+});
+
+test("a refused removal after a grant is reported, and a result the handler does not know still counts as done", async () => {
+  const post = (revoke: () => Promise<"revoked" | "last-owner" | "conflict">, action: string, body: object) => createShareHandler({
+    adapter: { check: async () => true, grant: async () => {}, revoke },
+    config: { record: { manageRelation: "owner", roles: [{ relation: "viewer" }, { relation: "editor" }, { relation: "owner" }], subjectTypes: ["user"] } },
+    getActor: async () => alice,
+  })(new Request(`https://host.test/${action}`, { method: "POST", body: JSON.stringify({ object: "record:summary", subject: bob, ...body }) }));
+
+  // Without changeRole the handler grants first, so bob holds both roles when the removal is refused.
+  for (const [refusal, error] of [["last-owner", "last_owner"], ["conflict", "conflict"]] as const) {
+    const changed = await post(async () => refusal, "change", { from: "viewer", to: "editor" });
+    assert.equal(changed.status, 409);
+    assert.deepEqual(await changed.json(), { error });
+  }
+  // An adapter written without result values, as plain JavaScript can be, keeps working.
+  const untyped = async () => undefined as never;
+  assert.equal((await post(untyped, "revoke", { relation: "viewer" })).status, 204);
+  assert.equal((await post(untyped, "change", { from: "owner", to: "viewer" })).status, 204);
+  assert.equal((await post(untyped, "change", { from: "viewer", to: "editor" })).status, 204);
+});
+
 test("the last owner cannot be removed", async () => {
   const { revoke, hasRole } = shareRecordAs(alice);
 

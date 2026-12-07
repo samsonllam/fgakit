@@ -31,6 +31,15 @@ test("the client exposes the last-owner error for the UI", async () => {
     (error: unknown) => error instanceof ShareError && error.status === 409 && error.code === "last_owner");
 });
 
+test("the client tells a conflict apart from the last-owner error and says it can be retried", async () => {
+  const client = createShareClient({ fetcher: async () => Response.json({ error: "conflict" }, { status: 409 }) });
+  const subject = { type: "user", id: "alice" };
+  for (const attempt of [client.revoke({ object, subject, relation: "owner" }), client.changeRole({ object, subject, from: "owner", to: "viewer" })]) {
+    await assert.rejects(attempt, (error: unknown) => error instanceof ShareError && error.status === 409
+      && error.code === "conflict" && error.message === "Access changed at the same time. Try again.");
+  }
+});
+
 test("a role change is one request that sends only the subject reference", async () => {
   const requests: Request[] = [];
   const client = createShareClient({ fetcher: async (input, init) => {

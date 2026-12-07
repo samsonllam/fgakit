@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **SpiceDB: a contended owner removal is answered, not thrown.** When removing or demoting an owner conflicts with a concurrent write, `@fgakit/spicedb` reads the owners again and retries. It now also retries after the `ABORTED` that SpiceDB returns when it runs out of its own retries, for owner removals and for every role change. After three conflicts it gives up with nothing changed and the handler answers `409` with `{ "error": "conflict" }`. Before, the adapter threw: after the third failed precondition, and at once for `ABORTED`. Other errors, such as a read-only datastore or an unknown relation, are thrown at once.
+- **New `conflict` result.** An adapter's `revoke` and `changeRole` may return `"conflict"` for a change they gave up on. The share handler answers `409` with `{ "error": "conflict" }`, and `@fgakit/react` reports it as "Access changed at the same time. Try again." `last_owner` still means only that the last direct owner cannot be removed or demoted. Existing adapters need no change. Upgrade `@fgakit/server` together with `@fgakit/spicedb`: the 0.3.1 handler answers `204` for a result it does not know. Code that calls the SpiceDB adapter's `revoke` or `changeRole` directly must now handle `"conflict"`, where 0.3.1 threw.
+- The [SpiceDB guide](docs/SPICEDB.md) now says that the last-owner guard needs serializable writes, and names two setups where it does not hold: Postgres with the hidden `--datastore-relaxed-isolation-level` flag, and CockroachDB whose default isolation level is changed to `READ COMMITTED` while SpiceDB is running. It also notes that `fully_consistent` does not guarantee read-after-write on CockroachDB.
+- The compatibility matrix now tests OpenFGA 1.23.0 alongside 1.19.0 and 1.20.0.
+
 ## 0.3.1
 
 - **Try Mini Drive in your browser.** Each release now publishes a static browser preview of Mini Drive to GitHub Pages at https://samsonllam.github.io/fgakit/demo/. It uses the same page and registry components as the server demo and runs `@fgakit/server`'s real share handler in the page, so the manage permission, the role ceiling and the grant-target policy are checked by the released code. A small in-memory engine stands in for OpenFGA, including its atomic role change and owner-preserving revoke, and the page says so. Nothing leaves the tab. A new parity test runs the same scenarios against that engine and a real OpenFGA and requires identical answers. Run the server demo to see Mini Drive on OpenFGA.
