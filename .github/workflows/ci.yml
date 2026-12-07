@@ -60,7 +60,7 @@ jobs:
       matrix:
         node: ['22', '24']
         react: ['18.3.1', '19.3.1']
-        openfga: ['v1.19.0', 'v1.20.0']
+        openfga: ['v1.19.0', 'v1.23.0']
     env:
       OPENFGA_VERSION: ${{ matrix.openfga }}
       FGAKIT_EXAMPLE_REACT: ${{ matrix.react }}
