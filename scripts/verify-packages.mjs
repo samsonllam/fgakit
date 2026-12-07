@@ -26,6 +26,9 @@ try {
     for (const [dependency, requested] of Object.entries(manifest.dependencies ?? {})) {
       if (dependency.startsWith("@fgakit/")) assert.equal(requested, version);
     }
+    for (const [dependency, requested] of Object.entries(manifest.peerDependencies ?? {})) {
+      if (dependency.startsWith("@fgakit/")) assert.equal(requested, `^${version}`);
+    }
     const [archive] = JSON.parse(run(["pack", "-w", manifest.name, "--pack-destination", work, "--json"]));
     const files = archive.files.map(({ path }) => path);
     for (const file of ["LICENSE", "README.md", "package.json", "dist/index.js", "dist/index.d.ts"]) {

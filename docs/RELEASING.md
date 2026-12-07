@@ -4,7 +4,7 @@ The app root is private. Publish the workspaces in dependency order: `@fgakit/co
 
 ## Prepare and run the release
 
-1. Bump the root and all workspace versions together. Align internal dependencies, the `@fgakit/*@^<version>` ranges in `registry.json`, and the independent example. Regenerate the lockfile with `npm install --package-lock-only` and update the changelog.
+1. Bump the root and all workspace versions together. Align internal dependencies, the `^<version>` peer range of `@fgakit/server` in `@fgakit/spicedb`, the `@fgakit/*@^<version>` ranges in `registry.json`, and the independent example. Regenerate the lockfile with `npm install --package-lock-only` and update the changelog.
 2. Run the full check with both engines up. Run `npm run verify:registry` (it needs network access) if the registry or the packages it installs changed. Verify the intended package tarballs using `npm run verify:packages -- v0.3.0` (replace with the release tag) after building.
 3. Every published package needs [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) with repository `samsonllam/fgakit`, workflow `publish.yml`, environment `npm`, and direct publish permission. A newly added publisher needs a first successful publish within two days. Keep the GitHub `npm` environment limited to release tags and the repository variable `NPM_TRUSTED_PUBLISHING=true`. No npm token is needed in GitHub.
 4. Push the release changes and wait for CI. Push the matching stable tag (for example `v0.3.0`) on the verified commit. The tag workflow reruns CI and package verification, publishes using npm OIDC and provenance, and then deploys the registry to GitHub Pages. It skips existing versions only if their npm integrity matches the verified tarball.

@@ -24,7 +24,7 @@ body:
     id: packages
     attributes:
       label: fgakit packages and versions
-      placeholder: "@fgakit/server 0.3.1, @fgakit/openfga 0.3.1"
+      placeholder: "@fgakit/server 0.4.0, @fgakit/openfga 0.4.0"
     validations:
       required: true
   - type: input
